@@ -20,7 +20,9 @@ Otimizador de Windows 10 e 11, que também instala os programas do dia a dia.
 | Desliga transparência e animações | | ✅ | ✅ |
 | Remove o OneDrive (se ninguém usar) e desliga notificações | | | ✅ |
 | Desliga a indexação (se não tiver Outlook) | | | ✅ |
-| Alto desempenho (só desktop) e limpeza profunda | | | ✅ |
+| Alto desempenho (só desktop) | | | ✅ |
+
+Otimizar leva até uns 2 minutos: o que é demorado tem limite de tempo e, se não der, fica pra próxima vez (muda em `$TempoMax`). A **limpeza profunda** leva de 5 a 30 min, por isso é uma opção separada. Instalar programas depende da internet.
 
 Não mexe em Windows Update, antivírus, UAC, firewall, impressão nem rede.
 
@@ -42,6 +44,7 @@ OtimizaPC.bat /auto
 | `/fraco` `/medio` `/bom` | aplica um perfil específico |
 | `/instalar` | instala os programas (combina com os de cima) |
 | `/desfazer` | volta as configurações |
+| `/limpeza` | limpeza profunda, de 5 a 30 min |
 | `/diagnostico` | só mostra a situação do PC |
 | `/simular` | mostra o que faria, sem alterar nada |
 | `/atualizar` | baixa a versão nova sem perguntar |

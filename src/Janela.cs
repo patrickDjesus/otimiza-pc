@@ -20,10 +20,11 @@ namespace OtimizaPC
         readonly RichTextBox log = new RichTextBox();
         readonly Button otimizar = new Botao("Otimizar", true), simular = new Botao("Simular"), voltar = new Botao("Voltar"),
             reiniciar = new Botao("Reiniciar agora", true);
-        readonly Elo instalar = new Elo("Só instalar programas"), diagnostico = new Elo("Diagnóstico"), desfazer = new Elo("Desfazer"),
+        readonly Elo instalar = new Elo("Só instalar"), limpeza = new Elo("Limpeza profunda"), diagnostico = new Elo("Diagnóstico"), desfazer = new Elo("Desfazer"),
             relatorios = new Elo("Abrir relatórios"), detalhes = new Elo("Ver detalhes"), atualizar = new Elo("");
         readonly Dictionary<string, string> info = new Dictionary<string, string>();
         readonly List<KeyValuePair<string, Color>> linhas = new List<KeyValuePair<string, Color>>();
+        readonly Dica dica = new Dica();
         Atualizacao nova; bool rodando, pronto; string mudancas = "0", avisos = "0";
         static readonly string[] Ids = { "Google.Chrome", "TheDocumentFoundation.LibreOffice", "7zip.7zip" };
         static readonly string[] Nomes = { "Google Chrome", "LibreOffice", "7-Zip" };
@@ -48,7 +49,7 @@ namespace OtimizaPC
 
             // perfis
             cartoes = new[] {
-                new Cartao { Nivel = 3, Titulo = "PC fraco", Descricao = "Corta tudo que não faz falta: visual no osso, sem indexação nem notificações, sem OneDrive parado e com limpeza profunda. Demora mais." },
+                new Cartao { Nivel = 3, Titulo = "PC fraco", Descricao = "Corta tudo que não faz falta: visual no osso, sem indexação, sem notificações e sem OneDrive parado." },
                 new Cartao { Nivel = 2, Titulo = "PC médio", Descricao = "Tira o excesso: apps inúteis, widgets, animações, cache dos navegadores e programas que abrem sozinhos." },
                 new Cartao { Nivel = 1, Titulo = "PC bom", Descricao = "Só o básico: limpa os temporários e tira telemetria e propaganda." } };
             for (int i = 0; i < 3; i++)
@@ -59,7 +60,8 @@ namespace OtimizaPC
             Rotulo(inicio, descricao, "", 39, 176, 562, 42, Tema.F(9.5f), Tema.Fraco);
 
             // programas
-            Rotulo(inicio, "Instalar junto", 39, 238, 200, 22, Tema.F(9.5f, true), Tema.Texto);
+            Rotulo(inicio, "Instalar junto", 39, 238, 104, 22, Tema.F(9.5f, true), Tema.Texto);
+            Rotulo(inicio, "O download soma uns minutos, depende da internet.", 146, 238, 456, 22, Tema.F(9.5f), Tema.Fraco);
             for (int i = 0; i < 3; i++)
             {
                 progs[i] = new CheckBox { Text = Nomes[i], Font = Tema.F(9.5f), ForeColor = Tema.Texto, Cursor = Cursors.Hand };
@@ -68,12 +70,19 @@ namespace OtimizaPC
             }
 
             Por(inicio, otimizar, 38, 316, 372, 46); Por(inicio, simular, 422, 316, 180, 46);
-            Solto(inicio, instalar, 38, 390); Solto(inicio, diagnostico, 200, 390); Solto(inicio, desfazer, 300, 390); Solto(inicio, atualizar, 440, 390);
+            int x = 38;
+            foreach (var elo in new[] { instalar, limpeza, diagnostico, desfazer }) { Solto(inicio, elo, x, 390); x += elo.PreferredSize.Width + 18; }
+            Solto(inicio, atualizar, 440, 390);
             TextoVersao("Versão " + Atualizacao.Atual); atualizar.Enabled = false; atualizar.DisabledLinkColor = Tema.Fraco;
 
             otimizar.Click += (s, e) => Comecar("Otimizando", Opcao() + (Marcados() != "" ? " /instalar" : ""));
             simular.Click += (s, e) => Comecar("Simulação", Opcao() + (Marcados() != "" ? " /instalar" : "") + " /simular");
             instalar.LinkClicked += (s, e) => Comecar("Instalando programas", "/instalar");
+            limpeza.LinkClicked += (s, e) =>
+            {
+                if (MessageBox.Show(this, "Apaga sobras de atualizações antigas do Windows. Leva de 5 a 30 minutos, então é bom pra quando o PC estiver parado.\n\nComeçar agora?", "Limpeza profunda", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    Comecar("Limpeza profunda", "/limpeza");
+            };
             diagnostico.LinkClicked += (s, e) => Comecar("Diagnóstico", "/diagnostico");
             atualizar.LinkClicked += (s, e) => Atualizar();
             desfazer.LinkClicked += (s, e) =>
@@ -107,6 +116,12 @@ namespace OtimizaPC
                 e.Cancel = true;
                 MessageBox.Show(this, "Ainda tô mexendo no PC. Espera terminar pra não deixar nada pela metade.", "OtimizaPC");
             };
+            Controls.Add(dica);
+            dica.Definir(simular, "Simular", new[] { "Mostra tudo que o perfil faria, sem mudar nada" });
+            dica.Definir(instalar, "Só instalar", new[] { "Instala os programas marcados, sem otimizar" });
+            dica.Definir(limpeza, "Limpeza profunda", new[] { "Apaga sobras de atualizações antigas do Windows", "Leva de 5 a 30 minutos, por isso fica separada" });
+            dica.Definir(diagnostico, "Diagnóstico", new[] { "Mostra a situação do PC e o que abre junto com o Windows", "Não muda nada" });
+            dica.Definir(desfazer, "Desfazer", new[] { "Volta as configurações ao que eram", "Apps removidos e arquivos apagados não voltam" });
             Shown += (s, e) => { Analisar(); ProcurarAtualizacao(); };
             Liberar();
         }
@@ -130,7 +145,7 @@ namespace OtimizaPC
         string Marcados() => string.Join(",", Ids.Where((id, i) => progs[i].Checked));
         void Liberar()
         {
-            foreach (var b in new Control[] { otimizar, simular, diagnostico, desfazer }) b.Enabled = pronto;
+            foreach (var b in new Control[] { otimizar, simular, limpeza, diagnostico, desfazer }) b.Enabled = pronto;
             instalar.Enabled = pronto && Marcados() != "";
         }
         // as linhas chegam de outra thread; se a janela já fechou, ignora
@@ -142,10 +157,11 @@ namespace OtimizaPC
         void Analisar()
         {
             pronto = false; Liberar(); info.Clear(); pc.Text = "Analisando o PC..."; pc.ForeColor = Tema.Texto;
-            var tem = new Dictionary<string, bool>(); string falou = "";
+            var tem = new Dictionary<string, bool>(); var faz = new Dictionary<int, List<string>>(); string falou = "";
             Motor.Rodar("/pc", null, l => NaTela(() =>
             {
                 if (l[0] == "I" && l.Length > 2) info[l[1]] = l[2];
+                else if (l[0] == "D" && l.Length > 2 && int.TryParse(l[1], out var nv)) { if (!faz.ContainsKey(nv)) faz[nv] = new List<string>(); faz[nv].Add(l[2]); }
                 else if (l[0] == "A" && l.Length > 3) tem[l[1]] = l[3] == "True";
                 else if (l[0] == "L" && l.Length > 2 && l[1] == "Red") falou = l[2].Trim();
             }), (cod, erro) => NaTela(() =>
@@ -161,7 +177,7 @@ namespace OtimizaPC
                 ram.Text = string.Format("Memória: {0:0}% de {1} GB", r * 100, Txt("RamGB"));
                 disco.Text = string.Format("Disco ({0}): {1:0}% de {2} GB", Txt("Disco"), d * 100, Txt("TotalGB"));
                 mRam.Definir(r, Cor(r, .7, .85)); mDisco.Definir(d, Cor(d, .8, .9));
-                foreach (var c in cartoes) { c.Recomendado = c.Nivel == (int)Num("Recomendado"); if (c.Recomendado) c.Checked = true; }
+                foreach (var c in cartoes) { if (faz.TryGetValue(c.Nivel, out var itens)) dica.Definir(c, "O que o " + c.Titulo + " faz", itens); c.Recomendado = c.Nivel == (int)Num("Recomendado"); if (c.Recomendado) c.Checked = true; }
                 for (int i = 0; i < 3; i++)
                 {
                     bool ja = tem.TryGetValue(Ids[i], out var t) && t;
@@ -193,9 +209,9 @@ namespace OtimizaPC
                 {
                     titulo.Text = "Pronto!";
                     bool volta = opcoes.Contains("/desfazer"), nada = volta && mudancas == "0";
-                    string n = nada ? "Nada foi restaurado" : mudancas + (volta ? " configurações restauradas" : " ações feitas");
-                    passo.Text = n + (avisos == "0" ? "." : ", " + avisos + (avisos == "1" ? " aviso." : " avisos.")) + (avisos != "0" ? " Vê os avisos nos detalhes." : "") + (opcoes == "/instalar" || nada ? "" : " Reinicia o PC pra valer tudo.");
-                    reiniciar.Visible = opcoes != "/instalar" && !nada;
+                    string n = nada ? "Nada foi restaurado" : mudancas + (volta ? " configurações restauradas" : mudancas == "1" ? " ação feita" : " ações feitas");
+                    passo.Text = n + (avisos == "0" ? "." : ", " + avisos + (avisos == "1" ? " aviso." : " avisos.")) + (avisos != "0" ? " Vê os avisos nos detalhes." : "") + (opcoes == "/instalar" || opcoes == "/limpeza" || nada ? "" : " Reinicia o PC pra valer tudo.");
+                    reiniciar.Visible = opcoes != "/instalar" && opcoes != "/limpeza" && !nada;
                 }
                 voltar.Focus();
             }));

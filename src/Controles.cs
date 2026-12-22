@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -102,6 +103,76 @@ namespace OtimizaPC
         {
             Text = texto; Font = Tema.F(9.5f); LinkColor = ActiveLinkColor = Tema.Azul; DisabledLinkColor = Color.FromArgb(140, 150, 160);
             LinkBehavior = LinkBehavior.HoverUnderline; AutoSize = true; BackColor = Tema.Fundo;
+        }
+    }
+
+    /// <summary>Lista que aparece depois de 1 segundo com o mouse parado em cima de um controle.</summary>
+    class Dica : Control
+    {
+        const TextFormatFlags Quebra = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        readonly Dictionary<Control, KeyValuePair<string, List<string>>> textos = new Dictionary<Control, KeyValuePair<string, List<string>>>();
+        readonly Font fTitulo = Tema.F(10, true), fItem = Tema.F(9);
+        readonly Timer espera = new Timer { Interval = 1000 };
+        Control alvo;
+        public Dica()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            SetStyle(ControlStyles.Selectable, false);
+            Visible = false; BackColor = Tema.Fundo; TabStop = false;
+            espera.Tick += (s, e) => { espera.Stop(); Mostrar(); };
+        }
+        public void Definir(Control c, string titulo, IEnumerable<string> itens)
+        {
+            var l = new List<string>(itens);
+            if (!textos.ContainsKey(c))
+            {
+                c.MouseEnter += (s, e) => { alvo = c; espera.Stop(); espera.Start(); };
+                c.MouseLeave += (s, e) => Sumir();
+                c.MouseDown += (s, e) => Sumir();
+                c.VisibleChanged += (s, e) => Sumir();
+            }
+            textos[c] = new KeyValuePair<string, List<string>>(titulo, l);
+            c.AccessibleDescription = string.Join(". ", l);   // leitor de tela
+        }
+        void Sumir() { espera.Stop(); alvo = null; Visible = false; }
+        void Mostrar()
+        {
+            if (alvo == null || !alvo.Visible || Parent == null) return;
+            var a = Parent.RectangleToClient(alvo.RectangleToScreen(alvo.ClientRectangle));
+            using (var g = CreateGraphics())
+            {
+                float k = g.DpiX / 96f; int folga = (int)(8 * k), borda = (int)(38 * k);
+                Size = Desenhar(g, textos[alvo], false, Parent.ClientSize.Width - 2 * borda);
+                int x = Math.Max(borda, Math.Min(a.Left, Parent.ClientSize.Width - borda - Width));
+                // embaixo do controle; se não couber, em cima
+                int y = a.Bottom + folga + Height <= Parent.ClientSize.Height ? a.Bottom + folga : Math.Max(folga, a.Top - folga - Height);
+                Location = new Point(x, y);
+            }
+            BringToFront(); Visible = true; Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Tema.Fundo);
+            using (var c = new Pen(Color.FromArgb(150, 160, 170))) e.Graphics.DrawRectangle(c, 0, 0, Width - 1, Height - 1);
+            if (alvo != null) Desenhar(e.Graphics, textos[alvo], true, Width);
+        }
+        Size Desenhar(Graphics g, KeyValuePair<string, List<string>> t, bool pinta, int largura)
+        {
+            float k = g.DpiX / 96f; int m = (int)(14 * k), rec = (int)(14 * k), y = (int)(12 * k), util = largura - 2 * m;
+            var s = TextRenderer.MeasureText(g, t.Key, fTitulo);
+            if (pinta) TextRenderer.DrawText(g, t.Key, fTitulo, new Point(m, y), Tema.Texto);
+            int maior = s.Width; y += s.Height + (int)(4 * k);
+            foreach (var i in t.Value)
+            {
+                s = TextRenderer.MeasureText(g, i, fItem, new Size(util - rec, 9999), Quebra);
+                if (pinta)
+                {
+                    TextRenderer.DrawText(g, "•", fItem, new Point(m, y), Tema.Azul);
+                    TextRenderer.DrawText(g, i, fItem, new Rectangle(m + rec, y, util - rec, s.Height + 2), Tema.Texto, Quebra);
+                }
+                maior = Math.Max(maior, s.Width + rec + 4); y += s.Height + (int)(3 * k);
+            }
+            return new Size(Math.Min(maior, util) + 2 * m, y + (int)(9 * k));
         }
     }
 }

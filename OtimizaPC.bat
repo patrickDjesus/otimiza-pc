@@ -9,6 +9,7 @@ rem    OtimizaPC.bat /medio       perfil PC medio
 rem    OtimizaPC.bat /bom         perfil PC bom
 rem    OtimizaPC.bat /instalar    instala os programas (combina com os de cima)
 rem    OtimizaPC.bat /desfazer    volta as configuracoes
+rem    OtimizaPC.bat /limpeza     limpeza profunda (demora de 5 a 30 min)
 rem    OtimizaPC.bat /diagnostico so mostra a situacao do PC
 rem  Extras: /simular (nao altera nada)  /reiniciar (reinicia no fim)
 rem          /atualizar (baixa a versao nova sem perguntar)
@@ -42,8 +43,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.4'
-$Novidades = 'Visual mais limpo no OtimizaPC.exe'
+$Versao    = '1.5'
+$Novidades = 'Otimiza em até uns 2 minutos, e passar o mouse no perfil mostra a lista do que ele faz'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui
@@ -67,6 +68,11 @@ function Emitir {
     if ($script:Janela) { $script:Saida.WriteLine((@($args | ForEach-Object { ([string]$_) -replace '[\t\r\n]+', ' ' }) -join "`t")) }
 }
 
+# Otimizar tem que ser rápido: passou disso, o que é demorado fica pra próxima
+$TempoMax = 100          # segundos
+$FimGeral = [datetime]::MaxValue
+$FimPasso = [datetime]::MaxValue
+
 $Simular  = $false
 $Avisos   = New-Object System.Collections.ArrayList
 $Mudancas = 0
@@ -75,6 +81,41 @@ $Mudancas = 0
 #  LISTAS - é aqui que se mexe pra personalizar
 #  Nivel: 1 = todos os perfis | 2 = médio e fraco | 3 = só fraco
 # ------------------------------------------------------------
+
+# Resumo que aparece ao passar o mouse no perfil (OtimizaPC.exe).
+# Mexeu nas listas de baixo? Atualiza aqui também.
+$Resumo = @{
+    1 = @(
+        'Cria um ponto de restauração'
+        'Apaga arquivos temporários com mais de 1 dia'
+        'Desliga a telemetria do Windows'
+        'Tira propaganda, sugestões e apps que se instalam sozinhos'
+        'Desliga a gravação de jogos em segundo plano'
+        'Chrome e Edge não ficam rodando depois de fechados'
+        'Cuida do disco: TRIM no SSD, desfragmentação semanal no HD'
+    )
+    2 = @(
+        'Tudo do PC bom'
+        'Remove: Xbox, Candy Crush, Notícias, Clima, Paciência, Skype, Cortana, Filmes e TV, Realidade Misturada, 3D, Dicas, Hub de Comentários e Teams pessoal'
+        'Remove, se tiver da Loja: Spotify, Netflix, TikTok, Disney+ e Facebook'
+        'Tira da inicialização: Spotify, Steam, Discord, Skype, CCleaner etc.'
+        'Tira os widgets e a busca na internet do menu Iniciar'
+        'Desliga transparência e animações'
+        'Limpa o cache do Chrome, do Edge e das miniaturas'
+        'Desliga tarefas de coleta de dados e os serviços do Xbox e de mapas'
+    )
+    3 = @(
+        'Tudo do PC médio'
+        'Remove: OneDrive (só se ninguém usa), Copilot, Clipchamp, Mapas, Pessoas, Vincular ao Celular e Hub do Office'
+        'Desliga as notificações na tela'
+        'Visual no osso: sem sombras e efeitos de janela'
+        'Desliga a indexação de pesquisa (se não tiver Outlook)'
+        'Apps da Loja não rodam em segundo plano'
+        'Abas paradas do Chrome e do Edge soltam memória'
+        'Desliga localização, relatório de erros e pré-carregamento de apps'
+        'Desktop: energia em alto desempenho e hibernação menor'
+    )
+}
 
 # Programas instalados pelo winget. Id = nome no catálogo; Achar = nome em
 # "Aplicativos instalados"; Versao = '' pega a mais nova (ou põe uma pra travar nela)
@@ -280,6 +321,17 @@ function Mostrar-Logo {
     Write-Host '   Exclusivo Prefeitura de Laguna - Setor de TI' -ForegroundColor White
     Write-Host "   versão $Versao" -ForegroundColor DarkGray
     Write-Host ''
+}
+
+function Passou-Tempo { (Get-Date) -gt $script:FimGeral -or (Get-Date) -gt $script:FimPasso }
+# Roda num processo separado e desiste depois de X segundos. $false = não deu tempo.
+function Rodar-ComPrazo([scriptblock]$Acao, [object[]]$Dados, [int]$Segundos) {
+    $j = Start-Job -ScriptBlock $Acao -ArgumentList $Dados
+    try {
+        if (-not (Wait-Job $j -Timeout $Segundos)) { return $false }
+        [void](Receive-Job $j -ErrorAction Stop)
+        return $true
+    } finally { Remove-Job $j -Force -ErrorAction SilentlyContinue }
 }
 
 # Cada mudança é anotada na hora, ANTES de acontecer, pra dar pra desfazer
@@ -506,9 +558,14 @@ function Criar-PontoRestauracao {
     $velho = Ler-Reg 'HKLM' $chave $nome
     try {
         Gravar-Reg 'HKLM' $chave $nome 0 'DWord'
-        Enable-ComputerRestore -Drive "$env:SystemDrive\"
-        Checkpoint-Computer -Description "OtimizaPC $Carimbo" -RestorePointType MODIFY_SETTINGS -WarningAction Stop
-        Feito 'Ponto de restauração criado'
+        $deu = Rodar-ComPrazo {
+            param($disco, $nome)
+            $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+            Enable-ComputerRestore -Drive $disco
+            Checkpoint-Computer -Description $nome -RestorePointType MODIFY_SETTINGS -WarningAction Stop
+        } @("$env:SystemDrive\", "OtimizaPC $Carimbo") 40
+        if ($deu) { Feito 'Ponto de restauração criado' }
+        else { Avisar 'O ponto de restauração demorou demais, segui sem ele. O Desfazer do OtimizaPC continua valendo.' }
     } finally {
         if ($velho) { Gravar-Reg 'HKLM' $chave $nome $velho.Valor $velho.Tipo } else { Apagar-Reg 'HKLM' $chave $nome }
     }
@@ -535,10 +592,11 @@ function Limpar-Pasta([string]$Raiz, [int]$Dias = 1) {
     $r = Get-Item -LiteralPath $Raiz -Force -ErrorAction SilentlyContinue
     if ($null -eq $r -or ($r.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $total }
     $pilha.Push($r)
-    while ($pilha.Count) {
+    while ($pilha.Count -and -not (Passou-Tempo)) {
         $p = $pilha.Pop()
         try { $itens = $p.GetFileSystemInfos() } catch { continue }
         foreach ($i in $itens) {
+            if (Passou-Tempo) { break }
             if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
             if ($i -is [IO.DirectoryInfo]) { $pilha.Push($i); [void]$pastas.Add($i); continue }
             if ($i.LastWriteTime -gt $limite -or $i.CreationTime -gt $limite -or $i.FullName -eq $env:OTM_SELF) { continue }
@@ -578,8 +636,12 @@ function Limpar-Temporarios([int]$Nivel) {
             $dl = Join-Path $env:SystemRoot 'SoftwareDistribution\Download'
             $rodando = @(Get-Service wuauserv, bits -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running')
             try {
-                if (-not $Simular) { $rodando | Stop-Service -Force -ErrorAction SilentlyContinue }
-                $soma += Limpar-Pasta $dl
+                if ($rodando -and -not $Simular) {
+                    $rodando | Stop-Service -Force -NoWait -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
+                    for ($n = 0; $n -lt 10 -and (Get-Service wuauserv, bits | Where-Object Status -ne 'Stopped'); $n++) { Start-Sleep 1 }
+                }
+                if ($Simular -or -not (Get-Service wuauserv, bits -ErrorAction SilentlyContinue | Where-Object Status -ne 'Stopped')) { $soma += Limpar-Pasta $dl }
+                else { Notar 'O Windows Update tá trabalhando agora: não mexi nos arquivos dele' }
             } finally {
                 if (-not $Simular) { $rodando | Start-Service -ErrorAction SilentlyContinue }
             }
@@ -642,7 +704,7 @@ function Desligar-Servico([string]$Nome, [string]$Desc) {
         $atraso = Ler-Reg 'HKLM' $chave 'DelayedAutostart'
         Anotar @{ T = 'servico'; Nome = $Nome; Inicio = [int]$ini.Valor; Atraso = [bool]($atraso -and $atraso.Valor -eq 1) }
         if ((Rodar 'sc.exe' @('config', $Nome, 'start=', 'disabled')) -ne 0) { Avisar "O Windows não deixou desligar o serviço $Nome."; return }
-        Stop-Service -Name $Nome -Force -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
+        Stop-Service -Name $Nome -Force -NoWait -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
     }
     Feito "Serviço desligado: $Nome ($Desc)"
 }
@@ -663,8 +725,10 @@ function Remover-Apps([int]$Nivel) {
     $lista = @($Apps | Where-Object { $_.Nivel -le $Nivel } | ForEach-Object { $_.Nome })
     $casa = { param($n) foreach ($p in $lista) { if ($n -like $p) { return $true } }; return $false }
     # primeiro o "modelo", pra não voltar em usuário novo
+    $faltou = 0
     foreach ($a in @(Get-AppxProvisionedPackage -Online)) {
         if (-not (& $casa $a.DisplayName)) { continue }
+        if (Passou-Tempo) { $faltou++; continue }
         if (-not $Simular) {
             try { Remove-AppxProvisionedPackage -Online -PackageName $a.PackageName | Out-Null } catch { Avisar "Não consegui tirar $($a.DisplayName) dos usuários novos."; continue }
         }
@@ -672,12 +736,14 @@ function Remover-Apps([int]$Nivel) {
     }
     foreach ($a in @(Get-AppxPackage -AllUsers)) {
         if ($a.NonRemovable -or $a.IsFramework -or -not (& $casa $a.Name)) { continue }
+        if (Passou-Tempo) { $faltou++; continue }
         if (-not $Simular) {
             try { Remove-AppxPackage -Package $a.PackageFullName -AllUsers } catch { Avisar "Não consegui remover o app $($a.Name)."; continue }
             Anotar @{ T = 'app'; Nome = $a.Name }
         }
         Feito "App removido: $($a.Name)"
     }
+    if ($faltou) { Avisar "Parei pra não passar do tempo: ficaram $faltou remoções de apps. Roda de novo que ele continua de onde parou." }
 }
 
 function Aplicar-Registro([int]$Nivel) {
@@ -742,7 +808,7 @@ function Remover-OneDrive {
         else {
             if (-not $Simular) {
                 $pr = Start-Process -FilePath $exe[0] -ArgumentList $param -PassThru -WindowStyle Hidden
-                if (-not $pr.WaitForExit(180000)) { throw 'o desinstalador do OneDrive demorou demais' }
+                if (-not $pr.WaitForExit(20000)) { Notar 'O desinstalador do OneDrive termina sozinho em segundo plano' }
                 Anotar @{ T = 'app'; Nome = 'OneDrive (esse é no site da Microsoft)' }
             }
             Feito 'OneDrive desinstalado (ninguém usava)'
@@ -924,35 +990,44 @@ function Otimizar([int]$Nivel, $Pc) {
     Caixa @("$($NomePerfil[$Nivel])$(if ($Simular) { '  ·  SIMULAÇÃO, nada é alterado' })")
     Mostrar-Pc $Pc
 
+    # o que é rápido e dá mais resultado vem primeiro; Max = limite do passo em segundos
+    $script:FimGeral = $inicio.AddSeconds($TempoMax)
     $roteiro = @(
         @{ Nivel = 1; Nome = 'Ponto de restauração'; Acao = { Criar-PontoRestauracao } }
-        @{ Nivel = 1; Nome = 'Arquivos temporários'; Acao = { Limpar-Temporarios $Nivel } }
-        @{ Nivel = 2; Nome = 'Cache dos navegadores'; Acao = { Limpar-Navegadores } }
-        @{ Nivel = 2; Nome = 'Cache de miniaturas'; Acao = { Limpar-Miniaturas } }
         @{ Nivel = 1; Nome = 'Serviços desnecessários'; Acao = {
                 foreach ($s in $Servicos | Where-Object { $_.Nivel -le $Nivel }) { Desligar-Servico $s.Nome $s.Desc }
             }
         }
-        @{ Nivel = 3; Nome = 'OneDrive'; Acao = { Remover-OneDrive } }
         @{ Nivel = 2; Nome = 'Programas que abrem com o Windows'; Acao = { Limpar-Inicializacao $Nivel } }
         @{ Nivel = 2; Nome = 'Tarefas de coleta de dados'; Acao = { Desligar-Tarefas $Nivel } }
-        @{ Nivel = 2; Nome = 'Aplicativos inúteis'; Acao = { Remover-Apps $Nivel } }
         @{ Nivel = 1; Nome = 'Ajustes do Windows'; Acao = { Aplicar-Registro $Nivel } }
         @{ Nivel = 3; Nome = 'Indexação de pesquisa'; Acao = { Ajustar-Indexacao } }
         @{ Nivel = 3; Nome = 'Memória'; Acao = { Ajustar-Memoria } }
         @{ Nivel = 3; Nome = 'Energia'; Acao = { Ajustar-Energia $Pc } }
-        @{ Nivel = 3; Nome = 'Limpeza profunda do Windows'; Acao = { Limpar-Componentes } }
-        @{ Nivel = 1; Nome = 'Disco'; Acao = { Cuidar-Disco $Pc } }
+        @{ Nivel = 1; Nome = 'Arquivos temporários'; Max = 20; Acao = { Limpar-Temporarios $Nivel } }
+        @{ Nivel = 2; Nome = 'Cache dos navegadores'; Max = 10; Acao = { Limpar-Navegadores } }
+        @{ Nivel = 2; Nome = 'Cache de miniaturas'; Max = 5; Acao = { Limpar-Miniaturas } }
+        @{ Nivel = 3; Nome = 'OneDrive'; Max = 20; Acao = { Remover-OneDrive } }
+        @{ Nivel = 2; Nome = 'Aplicativos inúteis'; Max = 60; Acao = { Remover-Apps $Nivel } }
+        @{ Nivel = 1; Nome = 'Disco'; Max = 20; Acao = { Cuidar-Disco $Pc } }
     )
     $passos = @($roteiro | Where-Object { $_.Nivel -le $Nivel })
-    for ($k = 0; $k -lt $passos.Count; $k++) { Passo $passos[$k].Nome $passos[$k].Acao ($k + 1) $passos.Count }
+    for ($k = 0; $k -lt $passos.Count; $k++) {
+        $q = $passos[$k]
+        $script:FimPasso = if ($q.Max) { (Get-Date).AddSeconds($q.Max) } else { [datetime]::MaxValue }
+        # só os passos com Max podem ser pulados; o resto é rápido e sempre roda
+        if ($q.Max -and (Get-Date) -gt $script:FimGeral) {
+            Passo $q.Nome { Avisar "Pulei ""$($q.Nome)"" pra não passar do tempo. Roda de novo se quiser." } ($k + 1) $passos.Count
+        } else { Passo $q.Nome $q.Acao ($k + 1) $passos.Count }
+    }
+    $script:FimGeral = $script:FimPasso = [datetime]::MaxValue
 
     Falar ''
     if ($Simular) {
         Caixa @("SIMULAÇÃO: $Mudancas ações seriam feitas. Nada foi alterado.")
     } else {
         $seg = [int]((Get-Date) - $inicio).TotalSeconds
-        Caixa @('PRONTO!', "$Mudancas ações feitas  ·  $($Avisos.Count) avisos  ·  $([math]::Floor($seg / 60)) min $($seg % 60) s") 'Green'
+        Caixa @('PRONTO!', "$Mudancas $(if ($Mudancas -eq 1) { 'ação feita' } else { 'ações feitas' })  ·  $($Avisos.Count) $(if ($Avisos.Count -eq 1) { 'aviso' } else { 'avisos' })  ·  $([math]::Floor($seg / 60)) min $($seg % 60) s") 'Green'
         Falar "   Relatório: $ArqLog" 'DarkGray'
     }
     if ($Nivel -ge 2 -and -not $Simular) {
@@ -964,6 +1039,15 @@ function Otimizar([int]$Nivel, $Pc) {
         }
     }
     Mostrar-Dicas $Pc
+}
+
+function Limpar-AFundo {
+    $script:Mudancas = 0
+    $script:Avisos.Clear()
+    if (-not $Simular) { [void](New-Item -ItemType Directory -Path $Pasta -Force) }
+    Falar ''
+    Caixa @("LIMPEZA PROFUNDA$(if ($Simular) { '  ·  SIMULAÇÃO, nada é alterado' })")
+    Passo 'Sobras de atualizações' { Limpar-Componentes } 1 1
 }
 
 function Desfazer-Item($i) {
@@ -1143,6 +1227,7 @@ function Mostrar-Menu($Pc, [int]$Rec) {
                 @('4', 'Diagnóstico', 'só olha, não mexe'),
                 @('5', 'Simular', 'mostra o que o recomendado faria'),
                 @('7', 'Programas', 'instala Chrome, LibreOffice e 7-Zip'),
+                @('8', 'Limpeza', 'apaga sobras de atualizações, leva de 5 a 30 min'),
                 @('6', 'Desfazer', 'usa também antes de trocar pra um perfil mais leve'),
                 @('0', 'Sair', ''))) {
             Write-Host "     [$($o[0])] " -NoNewline -ForegroundColor Cyan
@@ -1164,6 +1249,7 @@ function Mostrar-Menu($Pc, [int]$Rec) {
             '5' { $script:Simular = $true; Otimizar $Rec $Pc }
             '6' { if (Desfazer-Tudo) { Oferecer-Reinicio; return } }
             '7' { Instalar-Programas }
+            '8' { Limpar-AFundo }
             '0' { return }
             default { Write-Host '  Essa opção não existe.' -ForegroundColor Yellow }
         }
@@ -1174,7 +1260,7 @@ function Mostrar-Menu($Pc, [int]$Rec) {
 
 function Iniciar([string]$Argumentos) {
     $f = @($Argumentos.ToLower().Split(' ') | Where-Object { $_ })
-    $validos = '/auto', '/fraco', '/medio', '/bom', '/desfazer', '/diagnostico', '/simular', '/reiniciar', '/atualizar', '/instalar', '/pc'
+    $validos = '/auto', '/fraco', '/medio', '/bom', '/desfazer', '/diagnostico', '/simular', '/reiniciar', '/atualizar', '/instalar', '/limpeza', '/pc'
     $ruins = @($f | Where-Object { $validos -notcontains $_ })
     if ($ruins) { Write-Host "Não conheço: $($ruins -join ' '). Opções: $($validos -join ' ')" -ForegroundColor Red; return 2 }
     $modos = @($f | Where-Object { $_ -notin '/simular', '/reiniciar', '/atualizar', '/instalar' })
@@ -1209,6 +1295,7 @@ function Iniciar([string]$Argumentos) {
             $mexeu = Desfazer-Tudo
         }
         '/diagnostico' { Mostrar-Diagnostico $pc; $mexeu = $false }
+        '/limpeza' { Limpar-AFundo }
         '/pc' {
             # dados pra tela inicial da janela
             $mexeu = $false
@@ -1216,6 +1303,7 @@ function Iniciar([string]$Argumentos) {
             foreach ($c in $pc.Keys) { Emitir 'I' $c $pc[$c] }
             Emitir 'I' 'RamUsoMB' $m.RamUsoMB
             Emitir 'I' 'Recomendado' $rec
+            foreach ($n in 1, 2, 3) { foreach ($t in $Resumo[$n]) { Emitir 'D' $n $t } }
             foreach ($p in $Programas) { Emitir 'A' $p.Id $p.Nome (Testar-Instalado $p.Achar) }
         }
     }
