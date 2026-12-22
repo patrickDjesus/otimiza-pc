@@ -2,7 +2,10 @@
 
 **Exclusivo Prefeitura de Laguna - Setor de TI**
 
-Otimizador de Windows 10 e 11 num arquivo só. Dois cliques, aceita o aviso de administrador e aperta ENTER.
+Otimizador de Windows 10 e 11, que também instala os programas do dia a dia.
+
+- **`OtimizaPC.exe`**: com janela, pro uso normal. Dois cliques e aceita o aviso de administrador.
+- **`OtimizaPC.bat`**: a mesma coisa no console, bom pra rodar em vários PCs sem perguntas.
 
 ![Tela do OtimizaPC](tela.png)
 
@@ -23,6 +26,10 @@ Não mexe em Windows Update, antivírus, UAC, firewall, impressão nem rede.
 
 **Desfazer** (opção 6) volta as configurações. Apps removidos e arquivos apagados não voltam.
 
+## Instalar programas
+
+Google Chrome, LibreOffice e 7-Zip, sempre na versão atual, pelo winget (o instalador da Microsoft). O que já estiver instalado é pulado. Pra mudar a lista ou travar uma versão, mexe em `$Programas` no `.bat`.
+
 ## Sem perguntas (vários PCs)
 
 ```
@@ -33,6 +40,7 @@ OtimizaPC.bat /auto
 |---|---|
 | `/auto` | aplica o perfil recomendado |
 | `/fraco` `/medio` `/bom` | aplica um perfil específico |
+| `/instalar` | instala os programas (combina com os de cima) |
 | `/desfazer` | volta as configurações |
 | `/diagnostico` | só mostra a situação do PC |
 | `/simular` | mostra o que faria, sem alterar nada |
@@ -43,6 +51,7 @@ OtimizaPC.bat /auto
 
 1. Mexe no `OtimizaPC.bat`.
 2. Aumenta o número em `$Versao` e escreve o que mudou em `$Novidades`, no começo da parte em PowerShell.
-3. Manda pra branch `main`.
+3. Roda `./publicar.sh` (precisa do .NET SDK 8). Ele gera o `OtimizaPC.exe` e o `versao.txt`.
+4. Manda tudo pra branch `main`.
 
 As cópias antigas avisam na próxima vez que forem abertas. Sem aumentar o número, elas não percebem. O repositório precisa ser **público** pra isso funcionar.

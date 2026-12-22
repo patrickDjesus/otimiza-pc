@@ -1,2 +1,5 @@
-# O .bat precisa das quebras de linha do Windows: o git nao pode converter
+# O .bat precisa das quebras de linha do Windows, e o .exe nao pode ser tocado
 *.bat -text
+*.exe binary
+*.sh text eol=lf
+versao.txt text eol=lf

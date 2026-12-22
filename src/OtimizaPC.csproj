@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>OtimizaPC</AssemblyName>
+    <RootNamespace>OtimizaPC</RootNamespace>
+    <LangVersion>8</LangVersion>
+    <Prefer32Bit>false</Prefer32Bit>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>icone.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <Version>0.0</Version>
+    <Product>OtimizaPC</Product>
+    <AssemblyTitle>OtimizaPC</AssemblyTitle>
+    <Company>Prefeitura de Laguna - Setor de TI</Company>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DefineConstants Condition="'$(Teste)' == '1'">$(DefineConstants);TESTE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <EmbeddedResource Include="../OtimizaPC.bat" LogicalName="motor" />
+  </ItemGroup>
+</Project>

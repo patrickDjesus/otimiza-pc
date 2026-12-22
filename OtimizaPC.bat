@@ -7,6 +7,7 @@ rem    OtimizaPC.bat /auto        aplica o perfil recomendado
 rem    OtimizaPC.bat /fraco       perfil PC fraco
 rem    OtimizaPC.bat /medio       perfil PC medio
 rem    OtimizaPC.bat /bom         perfil PC bom
+rem    OtimizaPC.bat /instalar    instala os programas (combina com os de cima)
 rem    OtimizaPC.bat /desfazer    volta as configuracoes
 rem    OtimizaPC.bat /diagnostico so mostra a situacao do PC
 rem  Extras: /simular (nao altera nada)  /reiniciar (reinicia no fim)
@@ -41,8 +42,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.2'
-$Novidades = 'Identificação do Setor de TI na tela inicial'
+$Versao    = '1.3'
+$Novidades = 'Instala Chrome, LibreOffice e 7-Zip, e agora existe também o OtimizaPC.exe, com janela'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui
@@ -54,6 +55,18 @@ $HiveNovo = 'OtimizaPC_Default'                       # modelo dos usuários nov
 $NomePerfil = @{ 1 = 'PC BOM (básico)'; 2 = 'PC MÉDIO (razoável)'; 3 = 'PC FRACO (brutal)' }
 $Larg = 74
 
+# O OtimizaPC.exe usa este mesmo script por dentro. Nesse caso, em vez de
+# escrever no console, cada linha vai marcada pra janela saber o que mostrar.
+$Janela = [bool]$env:OTM_GUI
+if ($Janela) {
+    $Saida = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding $false))
+    $Saida.AutoFlush = $true
+    function Write-Host([Parameter(Position = 0)]$Object, [switch]$NoNewline, $ForegroundColor = 'Gray') { Emitir 'L' $ForegroundColor $Object }
+}
+function Emitir {
+    if ($script:Janela) { $script:Saida.WriteLine((@($args | ForEach-Object { ([string]$_) -replace '[\t\r\n]+', ' ' }) -join "`t")) }
+}
+
 $Simular  = $false
 $Avisos   = New-Object System.Collections.ArrayList
 $Mudancas = 0
@@ -62,6 +75,14 @@ $Mudancas = 0
 #  LISTAS - é aqui que se mexe pra personalizar
 #  Nivel: 1 = todos os perfis | 2 = médio e fraco | 3 = só fraco
 # ------------------------------------------------------------
+
+# Programas instalados pelo winget. Id = nome no catálogo; Achar = nome em
+# "Aplicativos instalados"; Versao = '' pega a mais nova (ou põe uma pra travar nela)
+$Programas = @(
+    @{ Nome = 'Google Chrome'; Id = 'Google.Chrome'; Achar = 'Google Chrome'; Versao = '' }
+    @{ Nome = 'LibreOffice'; Id = 'TheDocumentFoundation.LibreOffice'; Achar = 'LibreOffice *'; Versao = '' }
+    @{ Nome = '7-Zip'; Id = '7zip.7zip'; Achar = '7-Zip*'; Versao = '' }
+)
 
 # Aplicativos da Loja removidos
 $Apps = @(
@@ -212,8 +233,9 @@ function Feito([string]$Texto) {
 }
 function Passo([string]$Titulo, [scriptblock]$Acao, [int]$Num, [int]$Total) {
     try { $Host.UI.RawUI.WindowTitle = "OtimizaPC - $Num de $Total - $Titulo" } catch { $null = $_ }
+    Emitir 'P' $Num $Total $Titulo
     Falar ''
-    Falar (' {0,2}/{1}  {2} ' -f $Num, $Total, $Titulo).PadRight($Larg, '─') 'Cyan'
+    Falar (' {0,2}/{1}  {2} ' -f $Num, $Total, $Titulo).PadRight($(if ($Janela) { 0 } else { $Larg }), '─') 'Cyan'
     $antes = $script:Mudancas
     $avisosAntes = $script:Avisos.Count
     $script:Notou = $false
@@ -225,6 +247,7 @@ function Passo([string]$Titulo, [scriptblock]$Acao, [int]$Num, [int]$Total) {
     }
 }
 function Caixa([string[]]$Linhas, [string]$Cor = 'Cyan') {
+    if ($Janela) { foreach ($l in $Linhas) { Falar "  $l" $Cor }; return }
     Falar ('  ┌' + ('─' * ($Larg - 4)) + '┐') $Cor
     foreach ($l in $Linhas) { Falar ('  │ ' + $l.PadRight($Larg - 6) + ' │') $Cor }
     Falar ('  └' + ('─' * ($Larg - 4)) + '┘') $Cor
@@ -812,6 +835,78 @@ function Cuidar-Disco($Pc) {
 }
 
 # ------------------------------------------------------------
+#  INSTALAR PROGRAMAS
+# ------------------------------------------------------------
+function Testar-Instalado([string]$Padrao) {
+    $un = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+    $locais = @(@{ R = 'HKLM'; C = $un }, @{ R = 'HKLM'; C = 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' })
+    foreach ($u in Obter-Usuarios) { $locais += @{ R = 'HKU'; C = "$u\$un" } }
+    foreach ($l in $locais) {
+        foreach ($s in (Listar-Reg $l.R $l.C -Subchaves)) {
+            $n = Ler-Reg $l.R "$($l.C)\$s" 'DisplayName'
+            if ($n -and $n.Valor -like $Padrao) { return $true }
+        }
+    }
+    return $false
+}
+function Achar-Winget {
+    $w = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if ($w) { return $w.Source }
+    # PC recém-formatado: o winget já vem, mas pode não estar registrado ainda
+    try {
+        Add-AppxPackage -RegisterByFamilyName -MainPackage 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe'
+        $w = Get-Command winget.exe -ErrorAction SilentlyContinue
+        if ($w) { return $w.Source }
+    } catch { $null = $_ }
+    $p = Get-AppxPackage -AllUsers -Name 'Microsoft.DesktopAppInstaller' -ErrorAction SilentlyContinue | Where-Object InstallLocation | Select-Object -Last 1
+    if ($p) {
+        $exe = Join-Path $p.InstallLocation 'winget.exe'
+        if (Test-Path -LiteralPath $exe) { return $exe }
+    }
+    return $null
+}
+function Instalar-Um($P) {
+    if (Testar-Instalado $P.Achar) { Notar 'já tava instalado'; return }
+    if ($Simular) { Feito "Instalar $($P.Nome)"; return }
+    $w = Achar-Winget
+    if (-not $w) { throw 'o winget ainda não tá pronto nesse PC. Abre a Microsoft Store, atualiza o "Instalador de Aplicativo" e tenta de novo' }
+    Falar '   Baixando e instalando, pode demorar uns minutos...' 'DarkGray'
+    $a = @('install', '--id', $P.Id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements')
+    if ($P.Versao) { $a += '--version', $P.Versao }
+    $cod = Rodar $w ($a + '--scope', 'machine')
+    # -1978335216: não tem instalador "pra todos os usuários"; tenta o normal
+    if ($cod -eq -1978335216) { $cod = Rodar $w $a }
+    # quem manda é o Windows: só conta como feito se o programa apareceu mesmo
+    if (Testar-Instalado $P.Achar) { Feito "$($P.Nome) instalado"; return }
+    $dica = switch ($cod) {
+        -1978335215 { ': o arquivo baixado não bateu com o código de segurança, então não instalei' }
+        -1978335224 { ': o download falhou, confere a internet' }
+        default { " (código $cod)" }
+    }
+    throw "não instalou$dica"
+}
+function Obter-Escolhidos {
+    if (-not $env:OTM_PROGRAMAS) { return $Programas }
+    $ids = $env:OTM_PROGRAMAS.Split(',')
+    return @($Programas | Where-Object { $ids -contains $_.Id })
+}
+function Instalar-Programas([switch]$Continuar) {
+    if (-not $Continuar) { $script:Mudancas = 0; $script:Avisos.Clear() }
+    if (-not $Simular) { [void](New-Item -ItemType Directory -Path $Pasta -Force) }
+    $lista = @(Obter-Escolhidos)
+    $antes = $script:Mudancas
+    Falar ''
+    Caixa @("INSTALAR PROGRAMAS$(if ($Simular) { '  ·  SIMULAÇÃO, nada é alterado' })")
+    for ($k = 0; $k -lt $lista.Count; $k++) {
+        $prog = $lista[$k]
+        Passo $prog.Nome { Instalar-Um $prog } ($k + 1) $lista.Count
+    }
+    Falar ''
+    if ($Simular) { Caixa @("SIMULAÇÃO: $($Mudancas - $antes) programas seriam instalados.") }
+    else { Caixa @("PROGRAMAS: $($Mudancas - $antes) instalados  ·  $($lista.Count) na lista") 'Green' }
+}
+
+# ------------------------------------------------------------
 #  OTIMIZAR / DESFAZER
 # ------------------------------------------------------------
 function Otimizar([int]$Nivel, $Pc) {
@@ -930,6 +1025,7 @@ function Desfazer-Tudo {
             } else { Move-Item -LiteralPath $a.FullName -Destination ($a.FullName + '.feito') -Force }
         }
     } finally { if ($montou) { Desmontar-PerfilNovo } }
+    $script:Mudancas = $ok
     Falar "  $ok configurações voltaram ao que eram." 'Green'
     if ($Avisos.Count) { Falar '  O que falhou ficou guardado: loga com aquele usuário e roda o Desfazer de novo.' 'Yellow' }
     if ($apps) {
@@ -1046,6 +1142,7 @@ function Mostrar-Menu($Pc, [int]$Rec) {
         foreach ($o in @(
                 @('4', 'Diagnóstico', 'só olha, não mexe'),
                 @('5', 'Simular', 'mostra o que o recomendado faria'),
+                @('7', 'Programas', 'instala Chrome, LibreOffice e 7-Zip'),
                 @('6', 'Desfazer', 'usa também antes de trocar pra um perfil mais leve'),
                 @('0', 'Sair', ''))) {
             Write-Host "     [$($o[0])] " -NoNewline -ForegroundColor Cyan
@@ -1055,11 +1152,18 @@ function Mostrar-Menu($Pc, [int]$Rec) {
         Write-Host ''
         $op = (Read-Host '   Escolhe um número, ou só ENTER pro recomendado').Trim()
         $nivel = switch ($op) { '' { $Rec } '1' { 3 } '2' { 2 } '3' { 1 } default { 0 } }
-        if ($nivel) { Otimizar $nivel $Pc; Oferecer-Reinicio; return }
+        if ($nivel) {
+            Otimizar $nivel $Pc
+            Falar ''
+            if ((Read-Host 'Instalar também Chrome, LibreOffice e 7-Zip? (S/N)') -match '^\s*s') { Instalar-Programas -Continuar }
+            Oferecer-Reinicio
+            return
+        }
         switch ($op) {
             '4' { Mostrar-Diagnostico $Pc }
             '5' { $script:Simular = $true; Otimizar $Rec $Pc }
             '6' { if (Desfazer-Tudo) { Oferecer-Reinicio; return } }
+            '7' { Instalar-Programas }
             '0' { return }
             default { Write-Host '  Essa opção não existe.' -ForegroundColor Yellow }
         }
@@ -1070,10 +1174,11 @@ function Mostrar-Menu($Pc, [int]$Rec) {
 
 function Iniciar([string]$Argumentos) {
     $f = @($Argumentos.ToLower().Split(' ') | Where-Object { $_ })
-    $validos = '/auto', '/fraco', '/medio', '/bom', '/desfazer', '/diagnostico', '/simular', '/reiniciar', '/atualizar'
+    $validos = '/auto', '/fraco', '/medio', '/bom', '/desfazer', '/diagnostico', '/simular', '/reiniciar', '/atualizar', '/instalar', '/pc'
     $ruins = @($f | Where-Object { $validos -notcontains $_ })
     if ($ruins) { Write-Host "Não conheço: $($ruins -join ' '). Opções: $($validos -join ' ')" -ForegroundColor Red; return 2 }
-    $modos = @($f | Where-Object { $_ -notin '/simular', '/reiniciar', '/atualizar' })
+    $modos = @($f | Where-Object { $_ -notin '/simular', '/reiniciar', '/atualizar', '/instalar' })
+    if ($f -contains '/instalar' -and $modos -and $modos[0] -notin '/auto', '/fraco', '/medio', '/bom') { Write-Host "/instalar não combina com $($modos[0])" -ForegroundColor Red; return 2 }
     if ($modos.Count -gt 1) { Write-Host "Escolhe só um: $($modos -join ' ')" -ForegroundColor Red; return 2 }
 
     if (-not $f) { Preparar-Janela }
@@ -1092,7 +1197,7 @@ function Iniciar([string]$Argumentos) {
     if (-not $f) { Mostrar-Menu $pc $rec; return 0 }
 
     $script:Simular = $f -contains '/simular'
-    $modo = if ($modos) { $modos[0] } else { '/auto' }
+    $modo = if ($modos) { $modos[0] } elseif ($f -contains '/instalar') { '' } else { '/auto' }
     $mexeu = $true
     switch ($modo) {
         '/auto' { Otimizar $rec $pc }
@@ -1104,7 +1209,18 @@ function Iniciar([string]$Argumentos) {
             $mexeu = Desfazer-Tudo
         }
         '/diagnostico' { Mostrar-Diagnostico $pc; $mexeu = $false }
+        '/pc' {
+            # dados pra tela inicial da janela
+            $mexeu = $false
+            $m = Medir
+            foreach ($c in $pc.Keys) { Emitir 'I' $c $pc[$c] }
+            Emitir 'I' 'RamUsoMB' $m.RamUsoMB
+            Emitir 'I' 'Recomendado' $rec
+            foreach ($p in $Programas) { Emitir 'A' $p.Id $p.Nome (Testar-Instalado $p.Achar) }
+        }
     }
+    if ($f -contains '/instalar') { Instalar-Programas -Continuar:([bool]$modos) }
+    Emitir 'R' $Mudancas $Avisos.Count
     if ($mexeu -and -not $Simular -and $f -contains '/reiniciar') { [void](Rodar 'shutdown.exe' @('/r', '/t', '30')) }
     return 0
 }
