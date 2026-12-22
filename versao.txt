@@ -1,3 +1,3 @@
-1.5
-98ce99bab3ec2211d109a110ba44125e59348e215e47c3cd9ba5e3bbf4a5d4a2
-Otimiza em até uns 2 minutos, e passar o mouse no perfil mostra a lista do que ele faz
+1.6
+6eefe913ecad71d3f936711400d0cbbb81b8b5235cbbe749384c6d1bbf39713f
+Logo da Prefeitura, visual novo e lista de passos com o andamento

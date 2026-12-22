@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -17,6 +18,10 @@ namespace OtimizaPC
         readonly Medidor mRam = new Medidor(), mDisco = new Medidor(), progresso = new Medidor();
         readonly Cartao[] cartoes;
         readonly CheckBox[] progs = new CheckBox[3];
+        readonly ListaPassos lista = new ListaPassos();
+        readonly Label tempo = new Label();
+        readonly System.Windows.Forms.Timer relogio = new System.Windows.Forms.Timer { Interval = 500 };
+        DateTime comeco;
         readonly RichTextBox log = new RichTextBox();
         readonly Button otimizar = new Botao("Otimizar", true), simular = new Botao("Simular"), voltar = new Botao("Voltar"),
             reiniciar = new Botao("Reiniciar agora", true);
@@ -33,46 +38,52 @@ namespace OtimizaPC
         {
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(640, 540); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+            ClientSize = new Size(720, 600); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen; BackColor = Tema.Fundo; ForeColor = Tema.Texto; Font = Tema.F(9.5f);
             Text = "OtimizaPC";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-            Rotulo(this, "OtimizaPC", 36, 24, 300, 40, Tema.F(20, true), Tema.Texto);
-            Rotulo(this, "Exclusivo Prefeitura de Laguna - Setor de TI", 39, 64, 400, 22, Tema.F(9.5f), Tema.Fraco);
-            Por(this, inicio, 0, 104, 640, 436); Por(this, execucao, 0, 104, 640, 436); execucao.Visible = false;
+            Por(this, new Faixa(), 0, 0, 720, 5);
+            Rotulo(this, "OtimizaPC", 36, 28, 300, 42, Tema.F(21, true), Tema.Texto);
+            Rotulo(this, "Exclusivo Prefeitura de Laguna - Setor de TI", 39, 72, 360, 22, Tema.F(9.5f), Tema.Fraco);
+            var logo = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Prefeitura de Laguna" };
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo")) using (var i = Image.FromStream(s)) logo.Image = new Bitmap(i);
+            Por(this, logo, 468, 26, 212, 72);
+            Por(this, inicio, 0, 116, 720, 484); Por(this, execucao, 0, 116, 720, 484); execucao.Visible = false;
 
             // situação do PC
-            Rotulo(inicio, pc, "Analisando o PC...", 39, 0, 562, 22, Tema.F(9.5f), Tema.Texto);
-            Rotulo(inicio, ram, "Memória", 39, 32, 270, 20, Tema.F(9), Tema.Fraco); Por(inicio, mRam, 41, 56, 264, 6);
-            Rotulo(inicio, disco, "Disco C", 333, 32, 270, 20, Tema.F(9), Tema.Fraco); Por(inicio, mDisco, 335, 56, 264, 6);
+            var q = new Quadro(); Por(inicio, q, 40, 0, 640, 92);
+            Rotulo(q, pc, "Analisando o PC...", 16, 12, 608, 22, Tema.F(9.5f), Tema.Texto);
+            Rotulo(q, ram, "Memória", 16, 42, 290, 20, Tema.F(9), Tema.Fraco); Por(q, mRam, 18, 66, 290, 7);
+            Rotulo(q, disco, "Disco C", 330, 42, 290, 20, Tema.F(9), Tema.Fraco); Por(q, mDisco, 332, 66, 290, 7);
 
             // perfis
             cartoes = new[] {
-                new Cartao { Nivel = 3, Titulo = "PC fraco", Descricao = "Corta tudo que não faz falta: visual no osso, sem indexação, sem notificações e sem OneDrive parado." },
-                new Cartao { Nivel = 2, Titulo = "PC médio", Descricao = "Tira o excesso: apps inúteis, widgets, animações, cache dos navegadores e programas que abrem sozinhos." },
-                new Cartao { Nivel = 1, Titulo = "PC bom", Descricao = "Só o básico: limpa os temporários e tira telemetria e propaganda." } };
+                new Cartao { Nivel = 3, Titulo = "PC fraco", Resumo = "Brutal: corta tudo", Descricao = "Corta tudo que não faz falta: visual no osso, sem indexação, sem notificações e sem OneDrive parado." },
+                new Cartao { Nivel = 2, Titulo = "PC médio", Resumo = "Razoável: tira o excesso", Descricao = "Tira o excesso: apps inúteis, widgets, animações, cache dos navegadores e programas que abrem sozinhos." },
+                new Cartao { Nivel = 1, Titulo = "PC bom", Resumo = "Só o básico", Descricao = "Só o básico: limpa os temporários e tira telemetria e propaganda." } };
             for (int i = 0; i < 3; i++)
             {
-                cartoes[i].AccessibleName = cartoes[i].Text = cartoes[i].Titulo; Por(inicio, cartoes[i], 38 + i * 192, 92, 180, 72);
+                cartoes[i].AccessibleName = cartoes[i].Text = cartoes[i].Titulo; Por(inicio, cartoes[i], 39 + i * 217, 110, 208, 84);
                 cartoes[i].CheckedChanged += (s, e) => descricao.Text = Escolhido.Descricao;
             }
-            Rotulo(inicio, descricao, "", 39, 176, 562, 42, Tema.F(9.5f), Tema.Fraco);
+            Rotulo(inicio, descricao, "", 39, 206, 642, 42, Tema.F(9.5f), Tema.Fraco);
 
             // programas
-            Rotulo(inicio, "Instalar junto", 39, 238, 104, 22, Tema.F(9.5f, true), Tema.Texto);
-            Rotulo(inicio, "O download soma uns minutos, depende da internet.", 146, 238, 456, 22, Tema.F(9.5f), Tema.Fraco);
+            Rotulo(inicio, "Instalar junto", 39, 264, 104, 22, Tema.F(9.5f, true), Tema.Texto);
+            Rotulo(inicio, "O download soma uns minutos, depende da internet.", 146, 264, 530, 22, Tema.F(9.5f), Tema.Fraco);
             for (int i = 0; i < 3; i++)
             {
                 progs[i] = new CheckBox { Text = Nomes[i], Font = Tema.F(9.5f), ForeColor = Tema.Texto, Cursor = Cursors.Hand };
-                Por(inicio, progs[i], 42 + i * 192, 264, 186, 26);
+                Por(inicio, progs[i], 42 + i * 217, 292, 208, 26);
                 progs[i].CheckedChanged += (s, e) => Liberar();
             }
 
-            Por(inicio, otimizar, 38, 316, 372, 46); Por(inicio, simular, 422, 316, 180, 46);
+            Por(inicio, otimizar, 39, 344, 425, 50); Por(inicio, simular, 473, 344, 208, 50);
+            Por(inicio, new Label { BackColor = Tema.Trilho }, 40, 416, 640, 1);
             int x = 38;
-            foreach (var elo in new[] { instalar, limpeza, diagnostico, desfazer }) { Solto(inicio, elo, x, 390); x += elo.PreferredSize.Width + 18; }
-            Solto(inicio, atualizar, 440, 390);
+            foreach (var elo in new[] { instalar, limpeza, diagnostico, desfazer }) { Solto(inicio, elo, x, 434); x += elo.PreferredSize.Width + 18; }
+            Solto(inicio, atualizar, 500, 434);
             TextoVersao("Versão " + Atualizacao.Atual); atualizar.Enabled = false; atualizar.DisabledLinkColor = Tema.Fraco;
 
             otimizar.Click += (s, e) => Comecar("Otimizando", Opcao() + (Marcados() != "" ? " /instalar" : ""));
@@ -92,14 +103,17 @@ namespace OtimizaPC
             };
 
             // execução
-            Rotulo(execucao, titulo, "", 36, 0, 566, 34, Tema.F(15, true), Tema.Texto);
-            Rotulo(execucao, passo, "", 39, 38, 562, 22, Tema.F(9.5f), Tema.Fraco);
-            Por(execucao, progresso, 41, 70, 558, 8);
-            Solto(execucao, detalhes, 38, 92); Solto(execucao, relatorios, 160, 92);
-            log.ReadOnly = true; log.BorderStyle = BorderStyle.None; log.BackColor = Color.FromArgb(247, 248, 250); log.ForeColor = Tema.Texto;
+            Rotulo(execucao, titulo, "", 36, 0, 480, 36, Tema.F(16, true), Tema.Texto);
+            Rotulo(execucao, tempo, "", 560, 8, 122, 24, Tema.F(11), Tema.Fraco); tempo.TextAlign = ContentAlignment.TopRight;
+            Rotulo(execucao, passo, "", 39, 40, 642, 22, Tema.F(9.5f), Tema.Fraco);
+            Por(execucao, progresso, 41, 74, 638, 10);
+            Por(execucao, lista, 41, 104, 640, 270);
+            log.ReadOnly = true; log.BorderStyle = BorderStyle.None; log.BackColor = Tema.Cinza; log.ForeColor = Tema.Texto;
             log.Font = new Font("Consolas", 9); log.DetectUrls = false; log.HideSelection = false; log.TabStop = false;
-            Por(execucao, log, 40, 122, 560, 236);
-            Por(execucao, voltar, 38, 374, 130, 42); Por(execucao, reiniciar, 422, 374, 180, 42);
+            Por(execucao, log, 40, 100, 640, 278);
+            Solto(execucao, detalhes, 38, 390); Solto(execucao, relatorios, 164, 390);
+            Por(execucao, voltar, 39, 420, 140, 44); Por(execucao, reiniciar, 473, 420, 208, 44);
+            relogio.Tick += (s, e) => MostrarTempo();
             detalhes.LinkClicked += (s, e) => Detalhar(!log.Visible);
             voltar.Click += (s, e) => { execucao.Visible = false; inicio.Visible = true; Analisar(); };
             relatorios.LinkClicked += (s, e) => Process.Start(Motor.Pasta);
@@ -132,7 +146,7 @@ namespace OtimizaPC
         void TextoVersao(string t) { atualizar.Text = t; atualizar.Left = simular.Right - atualizar.PreferredSize.Width; }
         void Detalhar(bool sim)
         {
-            log.Visible = sim; detalhes.Text = sim ? "Esconder detalhes" : "Ver detalhes"; if (!sim) return;
+            log.Visible = sim; lista.Visible = !sim; detalhes.Text = sim ? "Esconder detalhes" : "Ver detalhes"; if (!sim) return;
             // escondida, a caixa de texto perde as cores; por isso escreve tudo de novo ao abrir
             log.Clear(); foreach (var l in linhas) Pintar(l.Key, l.Value);
         }
@@ -188,20 +202,22 @@ namespace OtimizaPC
         }
         static Color Cor(double v, double amarelo, double vermelho) => v > vermelho ? Tema.BarraVermelha : v > amarelo ? Tema.BarraAmarela : Tema.BarraVerde;
 
+        void MostrarTempo() { var t = DateTime.Now - comeco; tempo.Text = string.Format("{0}:{1:00}", (int)t.TotalMinutes, t.Seconds); }
         void Comecar(string nome, string opcoes)
         {
             bool mexe = !opcoes.Contains("/simular") && !opcoes.Contains("/diagnostico");
-            rodando = true; mudancas = avisos = "0"; titulo.Text = nome; passo.Text = "Começando..."; linhas.Clear(); log.Clear(); progresso.Definir(0, Tema.Azul);
+            rodando = true; mudancas = avisos = "0"; titulo.Text = nome; passo.Text = "Começando..."; linhas.Clear(); log.Clear(); lista.Limpar(); progresso.Colorida = true; progresso.Definir(0, Tema.Azul);
+            comeco = DateTime.Now; MostrarTempo(); relogio.Start();
             voltar.Enabled = false; reiniciar.Visible = false; relatorios.Visible = false; Detalhar(!mexe);
             detalhes.Visible = mexe;
             inicio.Visible = false; execucao.Visible = true;
             Motor.Rodar(opcoes, Marcados(), l => NaTela(() => Receber(l)), (cod, erro) => NaTela(() =>
             {
-                rodando = false; voltar.Enabled = true;
+                rodando = false; voltar.Enabled = true; relogio.Stop(); MostrarTempo(); lista.Fechar();
                 relatorios.Visible = mexe && Directory.Exists(Motor.Pasta);
                 if (erro != "") Escrever(erro, Tema.Vermelho);
                 bool ok = cod == 0;
-                progresso.Definir(1, !ok ? Tema.BarraVermelha : avisos != "0" ? Tema.BarraAmarela : Tema.BarraVerde);
+                progresso.Colorida = ok && avisos == "0"; progresso.Definir(1, !ok ? Tema.BarraVermelha : avisos != "0" ? Tema.BarraAmarela : Tema.BarraVerde);
                 if (!ok || erro != "") Detalhar(true);
                 if (!ok) { titulo.Text = "Deu problema"; passo.Text = "Dá uma olhada no texto abaixo pra ver o que houve."; }
                 else if (!mexe) { titulo.Text = nome; passo.Text = opcoes.Contains("/simular") ? mudancas + " ações seriam feitas. Nada foi alterado." : "Nada foi alterado."; }
@@ -220,9 +236,9 @@ namespace OtimizaPC
         void Receber(string[] l)
         {
             if (l[0] == "P" && l.Length > 3 && int.TryParse(l[1], out var n) && int.TryParse(l[2], out var t) && t > 0)
-            { passo.Text = l[3] + "  ·  " + n + " de " + t; progresso.Definir((n - 1) / (double)t, Tema.Azul); }
+            { lista.Comecar(l[3]); passo.Text = l[3] + "  ·  " + n + " de " + t; progresso.Definir((n - 1) / (double)t, Tema.Azul); }
             else if (l[0] == "R" && l.Length > 2) { mudancas = l[1]; avisos = l[2]; }
-            else if (l[0] == "L" && l.Length > 2) Escrever(l[2], CorDe(l[1]));
+            else if (l[0] == "L" && l.Length > 2) { if (l[2].StartsWith("   ! ")) lista.Avisar(); Escrever(l[2], CorDe(l[1])); }
         }
         static Color CorDe(string c)
         {

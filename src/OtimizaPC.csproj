@@ -23,5 +23,6 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <EmbeddedResource Include="../OtimizaPC.bat" LogicalName="motor" />
+    <EmbeddedResource Include="logo.png" LogicalName="logo" />
   </ItemGroup>
 </Project>

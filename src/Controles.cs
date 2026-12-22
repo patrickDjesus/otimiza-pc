@@ -9,12 +9,22 @@ namespace OtimizaPC
     static class Tema
     {
         public static readonly Color Fundo = Color.White, Borda = Color.FromArgb(218, 223, 228), Trilho = Color.FromArgb(233, 236, 240),
-            Texto = Color.FromArgb(27, 31, 36), Fraco = Color.FromArgb(95, 107, 119), Azul = Color.FromArgb(11, 102, 194),
-            AzulClaro = Color.FromArgb(240, 246, 252), Verde = Color.FromArgb(30, 127, 75), Amarelo = Color.FromArgb(154, 98, 0),
+            Texto = Color.FromArgb(27, 31, 36), Fraco = Color.FromArgb(95, 107, 119), Azul = Color.FromArgb(0, 91, 170),
+            AzulClaro = Color.FromArgb(238, 245, 252), Cinza = Color.FromArgb(246, 248, 250), Verde = Color.FromArgb(30, 127, 75), Amarelo = Color.FromArgb(154, 98, 0),
             Vermelho = Color.FromArgb(192, 54, 44),
             // tons mais vivos só pras barras; texto usa os de cima, que dão leitura melhor
             BarraVerde = Color.FromArgb(46, 164, 96), BarraAmarela = Color.FromArgb(230, 160, 30), BarraVermelha = Color.FromArgb(222, 78, 66);
         public static Font F(float pt, bool negrito = false) => new Font("Segoe UI", pt, negrito ? FontStyle.Bold : FontStyle.Regular);
+
+        /// <summary>O degradê da logo da prefeitura: roxo, azul, turquesa, verde e limão.</summary>
+        public static LinearGradientBrush Degrade(RectangleF r) => new LinearGradientBrush(new RectangleF(r.X - 1, r.Y, r.Width + 2, r.Height), Color.Black, Color.Black, 0f)
+        {
+            InterpolationColors = new ColorBlend
+            {
+                Colors = new[] { Color.FromArgb(44, 45, 135), Color.FromArgb(0, 91, 170), Color.FromArgb(0, 150, 170), Color.FromArgb(0, 155, 63), Color.FromArgb(165, 200, 25) },
+                Positions = new[] { 0f, .25f, .5f, .75f, 1f }
+            }
+        };
 
         public static GraphicsPath Redondo(RectangleF r, float raio)
         {
@@ -25,10 +35,61 @@ namespace OtimizaPC
         }
     }
 
+    /// <summary>Faixa fina com as cores da logo.</summary>
+    class Faixa : Control
+    {
+        public Faixa() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        protected override void OnPaint(PaintEventArgs e) { using (var b = Tema.Degrade(ClientRectangle)) e.Graphics.FillRectangle(b, ClientRectangle); }
+    }
+
+    /// <summary>Quadro cinza claro de cantos redondos.</summary>
+    class Quadro : Panel
+    {
+        public Quadro() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); BackColor = Tema.Cinza; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Parent.BackColor);
+            using (var p = Tema.Redondo(new RectangleF(0, 0, Width - 1, Height - 1), 10 * g.DpiX / 96f)) using (var b = new SolidBrush(Tema.Cinza)) g.FillPath(b, p);
+        }
+    }
+
+    /// <summary>Os passos da otimização, em duas colunas, com o andamento de cada um.</summary>
+    class ListaPassos : Control
+    {
+        class Item { public string Nome; public bool Fim, Aviso; }
+        readonly List<Item> itens = new List<Item>();
+        public ListaPassos() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); Font = Tema.F(9.5f); }
+        public void Limpar() { itens.Clear(); Invalidate(); }
+        public void Comecar(string nome) { Fechar(); itens.Add(new Item { Nome = nome }); Invalidate(); }
+        public void Avisar() { if (itens.Count > 0) { itens[itens.Count - 1].Aviso = true; Invalidate(); } }
+        public void Fechar() { if (itens.Count > 0) { itens[itens.Count - 1].Fim = true; Invalidate(); } }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; float k = g.DpiX / 96f; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(BackColor);
+            int alt = (int)(27 * k), porColuna = Math.Max(1, Height / alt), larg = Width / 2;
+            for (int n = 0; n < itens.Count; n++)
+            {
+                var i = itens[n]; int x = n / porColuna * larg, y = n % porColuna * alt; float d = 16 * k, m = (alt - d) / 2;
+                var c = new RectangleF(x + 1, y + m, d, d);
+                if (i.Fim)
+                {
+                    using (var b = new SolidBrush(i.Aviso ? Tema.BarraAmarela : Tema.BarraVerde)) g.FillEllipse(b, c);
+                    using (var l = new Pen(Color.White, 1.8f * k))
+                        if (i.Aviso) { g.DrawLine(l, c.X + d / 2, c.Y + 4 * k, c.X + d / 2, c.Y + 9 * k); g.DrawLine(l, c.X + d / 2, c.Y + 10.6f * k, c.X + d / 2, c.Y + 12.4f * k); }
+                        else g.DrawLines(l, new[] { new PointF(c.X + 4.3f * k, c.Y + 8.2f * k), new PointF(c.X + 7 * k, c.Y + 11 * k), new PointF(c.X + 11.8f * k, c.Y + 5.4f * k) });
+                }
+                else using (var l = new Pen(Tema.Azul, 2 * k)) g.DrawEllipse(l, c.X + k, c.Y + k, d - 2 * k, d - 2 * k);
+                TextRenderer.DrawText(g, i.Nome, Font, new Rectangle(x + (int)(24 * k), y, larg - (int)(28 * k), alt), i.Fim ? Tema.Fraco : Tema.Texto, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            }
+        }
+    }
+
     /// <summary>Barra de uso ou de progresso.</summary>
     class Medidor : Control
     {
         double valor; Color cor = Tema.Azul;
+        /// <summary>Usa as cores da logo em vez de uma cor só.</summary>
+        public bool Colorida;
         public Medidor() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); }
         public void Definir(double v, Color c) { valor = Math.Max(0, Math.Min(1, v)); cor = c; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
@@ -37,14 +98,14 @@ namespace OtimizaPC
             float raio = (Height - 1) / 2f;
             using (var p = Tema.Redondo(new RectangleF(0, 0, Width - 1, Height - 1), raio)) using (var b = new SolidBrush(Tema.Trilho)) g.FillPath(b, p);
             float w = (float)((Width - 1) * valor);
-            if (w >= 1) using (var p = Tema.Redondo(new RectangleF(0, 0, Math.Max(w, Height - 1), Height - 1), raio)) using (var b = new SolidBrush(cor)) g.FillPath(b, p);
+            if (w >= 1) using (var p = Tema.Redondo(new RectangleF(0, 0, Math.Max(w, Height - 1), Height - 1), raio)) using (var b = Colorida ? (Brush)Tema.Degrade(ClientRectangle) : new SolidBrush(cor)) g.FillPath(b, p);
         }
     }
 
     /// <summary>Cartão de perfil: funciona como um botão de opção (mouse, Tab, setas e espaço).</summary>
     class Cartao : RadioButton
     {
-        public string Titulo, Descricao; public int Nivel;
+        public string Titulo, Resumo, Descricao; public int Nivel;
         bool recomendado, dentro;
         public bool Recomendado { get { return recomendado; } set { recomendado = value; Invalidate(); } }
         public Cartao()
@@ -63,11 +124,17 @@ namespace OtimizaPC
             using (var p = Tema.Redondo(r, 8 * k))
             using (var b = new SolidBrush(Checked ? Tema.AzulClaro : Tema.Fundo))
             using (var c = new Pen(Checked ? Tema.Azul : dentro || Focused ? Tema.Fraco : Tema.Borda, (Checked ? 2 : 1) * k)) { g.FillPath(b, p); g.DrawPath(c, p); }
-            const TextFormatFlags meio = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
-            using (var t = Tema.F(12, true)) using (var n = Tema.F(8.5f))
+            // sinalzinho de força: 1, 2 ou 3 barras cheias
+            int forca = 4 - Nivel; float bx = 18 * k, base_ = 42 * k;
+            for (int i = 0; i < 3; i++)
             {
-                TextRenderer.DrawText(g, Titulo, t, new Rectangle(0, 0, Width, Recomendado ? (int)(50 * k) : Height), Tema.Texto, meio);
-                if (Recomendado) TextRenderer.DrawText(g, "Recomendado", n, new Rectangle(0, (int)(40 * k), Width, (int)(20 * k)), Tema.Azul, meio);
+                float h = (8 + i * 6) * k;
+                using (var p = Tema.Redondo(new RectangleF(bx + i * 8 * k, base_ - h, 5.5f * k, h), 1.5f * k)) using (var b = new SolidBrush(i < forca ? Tema.Azul : Tema.Borda)) g.FillPath(b, p);
+            }
+            using (var t = Tema.F(12, true)) using (var n = Tema.F(9))
+            {
+                TextRenderer.DrawText(g, Titulo, t, new Point((int)(50 * k), (int)(18 * k)), Tema.Texto);
+                TextRenderer.DrawText(g, Recomendado ? "Recomendado" : Resumo, n, new Point((int)(15 * k), (int)(54 * k)), Recomendado ? Tema.Azul : Tema.Fraco);
             }
         }
     }
@@ -86,7 +153,7 @@ namespace OtimizaPC
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; float k = g.DpiX / 96f; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Parent.BackColor);
-            Color fundo = principal ? (!Enabled ? Tema.Trilho : dentro ? Color.FromArgb(8, 82, 158) : Tema.Azul) : dentro && Enabled ? Tema.AzulClaro : Tema.Fundo;
+            Color fundo = principal ? (!Enabled ? Tema.Trilho : dentro ? Color.FromArgb(0, 72, 138) : Tema.Azul) : dentro && Enabled ? Tema.AzulClaro : Tema.Fundo;
             Color letra = !Enabled ? Color.FromArgb(140, 150, 160) : principal ? Color.White : Tema.Texto;
             using (var p = Tema.Redondo(new RectangleF(k, k, Width - 2 * k - 1, Height - 2 * k - 1), 6 * k))
             using (var b = new SolidBrush(fundo)) using (var c = new Pen(principal ? fundo : Tema.Borda, k)) { g.FillPath(b, p); g.DrawPath(c, p); }
