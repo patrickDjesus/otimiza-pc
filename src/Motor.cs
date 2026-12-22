@@ -24,6 +24,19 @@ namespace OtimizaPC
         // linha: chamada pra cada linha marcada; fim: código de saída + texto de erro
         public static void Rodar(string opcoes, string programas, Action<string[]> linha, Action<int, string> fim)
         {
+#if TESTE
+            // demonstração: repete linhas gravadas em vez de chamar o PowerShell
+            string demo = Environment.GetEnvironmentVariable("OTM_DEMO");
+            if (!string.IsNullOrEmpty(demo))
+            {
+                new Thread(() =>
+                {
+                    foreach (var l in File.ReadAllLines(Path.Combine(demo, opcoes.Replace("/", "").Replace(" ", "_") + ".txt"))) { if (l.StartsWith("H\t") || l.StartsWith("P\t")) Thread.Sleep(350); linha(l.Split('\t')); }
+                    fim(0, "");
+                }) { IsBackground = true }.Start();
+                return;
+            }
+#endif
             new Thread(() =>
             {
                 var erros = new StringBuilder();

@@ -1,3 +1,3 @@
-1.8
-ed9623667533835906402d8efd1b1f1cc12eacce9720a298f7263aca5419dccc
-Limpeza automática todo mês, navegador gastando menos memória e disco, e memória virtual no automático
+1.9
+1a874ad1188a936ca8ee5f8a16765d212f78a354706a56e9d8decaeff7b7148a
+Diagnóstico completo do PC com nota e gráfico ao vivo, letras mais nítidas e visual mais caprichado

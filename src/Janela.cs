@@ -14,18 +14,19 @@ namespace OtimizaPC
     class Janela : Form
     {
         const int Larg = 1000, Alt = 660, Lado = 360;
-        readonly Panel lado = new Panel { BackColor = Tema.Escuro }, inicio = new Panel(), andamento = new Panel(), acoes = new Panel(), execucao = new Panel(), detalhe = new Panel { BackColor = Tema.Escuro };
-        readonly Palco palco = new Palco();
-        readonly Texto fazTitulo = new Texto("Analisando o PC...", Tema.Forte(13), Color.White), perfil = new Texto("", Tema.Forte(28), Color.White), descricao = new Texto("", Tema.F(13.5f), Tema.AzulTexto) { Quebra = true },
-            tempoTotal = new Texto("até uns 2 min", Tema.Forte(13), Color.White), programas = new Texto("", Tema.Forte(13), Color.White),
-            titulo = new Texto("", Tema.Forte(28), Color.White), passo = new Texto("", Tema.F(13.5f), Tema.AzulTexto) { Quebra = true }, tempo = new Texto("0:00", Tema.Mono(46), Color.White),
-            situacao = new Texto("", Tema.Forte(12.5f), Tema.Apagado), detalheTitulo = new Texto("", Tema.Forte(18), Color.White);
+        readonly Panel lado = new Panel { BackColor = Tema.Escuro }, inicio = new Panel(), andamento = new Panel(), acoes = new Vidraca(), execucao = new Vidraca(), detalhe = new Panel { BackColor = Tema.Escuro };
+        readonly Palco palco = new Palco(); readonly PainelPecas pecas = new PainelPecas(); readonly Saude saude = new Saude();
+        readonly Button pecasTexto = new Botao("Ver texto"), pecasCopiar = new Botao("Copiar"), pecasFechar = new Botao("Fechar", true);
+        readonly Texto fazTitulo = new Texto("Analisando o PC...", Tema.Forte(14), Color.White), perfil = new Texto("", Tema.Forte(30), Color.White), descricao = new Texto("", Tema.F(14), Tema.AzulTexto) { Quebra = true },
+            tempoTotal = new Texto("até uns 2 min", Tema.Forte(14), Color.White), programas = new Texto("", Tema.Forte(14), Color.White),
+            titulo = new Texto("", Tema.Forte(30), Color.White), passo = new Texto("", Tema.F(14), Tema.AzulTexto) { Quebra = true }, tempo = new Texto("0:00", Tema.Fina(54), Color.White),
+            situacao = new Texto("", Tema.Forte(13), Tema.Apagado), detalheTitulo = new Texto("", Tema.Forte(18), Color.White);
         readonly Itens faz = new Itens(); readonly ListaPassos lista = new ListaPassos(); readonly Barra progresso = new Barra();
         readonly Aba[] abas; readonly Interruptor[] progs = new Interruptor[3];
         readonly RichTextBox log = new RichTextBox();
         readonly Button otimizar = new Botao("Otimizar agora", true), reiniciar = new Botao("Reiniciar agora", true), detalhes = new Botao("Ver detalhes"), voltar = new Botao("Voltar"), fechar = new BotaoEscuro("Fechar"),
             simular = new Azulejo("olho", "Simular", "Mostra sem mudar nada"), instalar = new Azulejo("baixar", "Só instalar", "Programas, sem otimizar"),
-            limpeza = new Azulejo("camadas", "Limpeza profunda", "Demora de 5 a 30 min"), diagnostico = new Azulejo("pulso", "Diagnóstico", "Vê como o PC tá"),
+            limpeza = new Azulejo("camadas", "Limpeza profunda", "Demora de 5 a 30 min"), diagnostico = new Azulejo("pulso", "Diagnóstico", "Peças, nota e o que melhorar"),
             desfazer = new Azulejo("volta", "Desfazer", "Volta os ajustes ao que eram"), relatorios = new Azulejo("folha", "Relatórios", "Abre a pasta com o que foi feito");
         readonly LinkLabel atualizar = new LinkLabel { AutoSize = true, BackColor = Tema.Escuro, LinkBehavior = LinkBehavior.HoverUnderline, LinkColor = Tema.Verde, ActiveLinkColor = Color.White, ForeColor = Tema.Apagado };
         readonly System.Windows.Forms.Timer relogio = new System.Windows.Forms.Timer { Interval = 500 };
@@ -54,12 +55,13 @@ namespace OtimizaPC
             Por(this, lado, 0, 0, Lado, Alt); Por(this, palco, Lado, 0, Larg - Lado, Alt);
 
             // ---- lado escuro
-            Por(lado, new Marca(), 24, 24, 300, 30);
-            Por(lado, new Texto("Exclusivo Prefeitura de Laguna - Setor de TI", Tema.F(12.5f), Tema.Apagado), 24, 60, 320, 20);
+            Por(lado, new Filete(), 0, 0, 3, Alt);
+            Por(lado, new Marca(), 24, 18, 300, 34);
+            Por(lado, new Texto("Exclusivo Prefeitura de Laguna - Setor de TI", Tema.F(13), Tema.Apagado), 24, 59, 330, 20);
             Por(lado, inicio, 0, 90, Lado, 526); Por(lado, andamento, 0, 90, Lado, 526); andamento.Visible = false;
-            Por(lado, new Risco { BackColor = Tema.Linha }, 0, 617, Lado, 1);
+            Por(lado, new Risco { ForeColor = Tema.Linha }, 3, 617, Lado - 3, 1);
             Por(lado, situacao, 24, 631, 180, 20);
-            atualizar.Font = new Font("Segoe UI", 12.5f * Tema.K, FontStyle.Bold, GraphicsUnit.Pixel); atualizar.Top = Tema.E(630); lado.Controls.Add(atualizar);
+            atualizar.Font = Tema.Forte(13); atualizar.Top = Tema.E(630); lado.Controls.Add(atualizar);
             TextoVersao("Versão " + Atualizacao.Atual);
 
             var calha = new Calha(); Por(inicio, calha, 24, 0, 312, 46);
@@ -68,34 +70,41 @@ namespace OtimizaPC
                 new Aba { Nivel = 2, Titulo = "Médio", Text = "PC médio", Descricao = "Razoável: tira o excesso e deixa o Windows com cara de normal." },
                 new Aba { Nivel = 1, Titulo = "Bom", Text = "PC bom", Descricao = "Só o básico: limpa os temporários e tira telemetria e propaganda." } };
             for (int i = 0; i < 3; i++) { Por(calha, abas[i], 4 + i * 102, 4, 100, 38); abas[i].CheckedChanged += (s, e) => { if (((Aba)s).Checked) MostrarPerfil(); }; }
-            Por(inicio, fazTitulo, 24, 64, 312, 20); Por(inicio, faz, 24, 92, 312, 276);
-            Por(inicio, new Risco { BackColor = Tema.Linha }, 24, 382, 312, 1);
-            Por(inicio, new Texto("Instalar junto", Tema.Forte(13), Color.White), 24, 396, 120, 20);
-            Por(inicio, new Texto("o download soma uns minutos", Tema.F(12), Tema.Apagado) { Direita = true }, 144, 397, 192, 20);
-            for (int i = 0; i < 3; i++) { progs[i] = new Interruptor { Text = Nomes[i], Enabled = false }; Por(inicio, progs[i], 24, 420 + i * 33, 312, 32); progs[i].CheckedChanged += (s, e) => Liberar(); }
+            Por(inicio, fazTitulo, 24, 60, 312, 22); Por(inicio, faz, 24, 87, 318, 290);
+            Por(inicio, new Risco { ForeColor = Tema.Linha }, 24, 386, 312, 1);
+            Por(inicio, new Texto("Instalar junto", Tema.Forte(14), Color.White), 24, 397, 120, 22);
+            Por(inicio, new Texto("o download soma uns minutos", Tema.F(13), Tema.Apagado) { Direita = true }, 140, 398, 196, 20);
+            for (int i = 0; i < 3; i++) { progs[i] = new Interruptor { Text = Nomes[i], Enabled = false }; Por(inicio, progs[i], 24, 424 + i * 31, 312, 30); progs[i].CheckedChanged += (s, e) => Liberar(); }
 
-            Por(andamento, new Texto("Andamento", Tema.Forte(13), Color.White), 24, 6, 200, 20); Por(andamento, lista, 17, 32, 326, 490);
+            Por(andamento, new Texto("Andamento", Tema.Forte(14), Color.White), 24, 2, 200, 22); Por(andamento, lista, 17, 32, 326, 490);
 
             // ---- palco azul
             Por(palco, acoes, 344, 0, 276, 608); Por(palco, execucao, 344, 0, 276, 608); execucao.Visible = false;
-            Por(acoes, perfil, 0, 40, 276, 38); Por(acoes, descricao, 0, 80, 276, 40);
-            Por(acoes, new Risco { BackColor = Tema.AzulLinha }, 0, 132, 276, 1);
-            Por(acoes, new Texto("Tempo", Tema.F(13), Tema.AzulTexto), 0, 143, 90, 20); Por(acoes, tempoTotal, 92, 143, 184, 20);
-            Por(acoes, new Texto("Programas", Tema.F(13), Tema.AzulTexto), 0, 167, 90, 20); Por(acoes, programas, 92, 167, 184, 20);
-            Por(acoes, new Risco { BackColor = Tema.AzulLinha }, 0, 197, 276, 1);
+            Por(acoes, perfil, 0, 32, 276, 42); Por(acoes, descricao, 0, 78, 276, 42);
+            Por(acoes, new Risco { ForeColor = Color.FromArgb(46, 255, 255, 255) }, 0, 132, 276, 1);
+            Por(acoes, new Texto("Tempo", Tema.F(14), Tema.AzulTexto), 0, 142, 90, 20); Por(acoes, tempoTotal, 92, 143, 184, 20);
+            Por(acoes, new Texto("Programas", Tema.F(14), Tema.AzulTexto), 0, 167, 90, 20); Por(acoes, programas, 92, 167, 184, 20);
+            Por(acoes, new Risco { ForeColor = Color.FromArgb(46, 255, 255, 255) }, 0, 197, 276, 1);
             Por(acoes, otimizar, 0, 214, 276, 54);
-            Por(acoes, new Texto("Outras ações", Tema.Forte(13), Tema.AzulTexto), 0, 287, 276, 20);
+            Por(acoes, new Texto("Outras ações", Tema.Forte(14), Tema.AzulTexto), 0, 286, 276, 20);
             var azulejos = new Control[] { simular, diagnostico, instalar, limpeza, desfazer, relatorios };
             for (int i = 0; i < 6; i++) Por(acoes, azulejos[i], i % 2 * 141, 313 + i / 2 * 97, 135, 91);
 
-            Por(execucao, titulo, 0, 122, 276, 38); Por(execucao, passo, 0, 164, 276, 60);
-            Por(execucao, tempo, 0, 232, 276, 62); Por(execucao, progresso, 0, 304, 276, 8);
+            Por(execucao, titulo, 0, 116, 276, 42); Por(execucao, passo, 0, 162, 276, 62);
+            Por(execucao, tempo, -2, 226, 278, 72); Por(execucao, progresso, 0, 308, 276, 6);
             Por(execucao, reiniciar, 0, 336, 276, 54); Por(execucao, detalhes, 0, 398, 276, 46); Por(execucao, voltar, 0, 452, 276, 46);
+
+            // diagnóstico: peças no palco, nota e gráficos ao vivo do lado
+            Por(palco, pecas, 0, 0, Larg - Lado, Alt); pecas.Visible = false; Por(lado, saude, 3, 90, Lado - 3, 526); saude.Visible = false;
+            Por(pecas, pecasTexto, 325, 22, 97, 38); Por(pecas, pecasCopiar, 430, 22, 87, 38); Por(pecas, pecasFechar, 525, 22, 95, 38);
+            pecasTexto.Click += (s, e) => Detalhar(true);
+            pecasCopiar.Click += (s, e) => { try { Clipboard.SetText(string.Join(Environment.NewLine, linhas.Select(l => l.Key))); Situar("Copiado, é só colar", Tema.Verde); } catch (ExternalException) { Situar("Não deu pra copiar", Tema.Vermelho); } };
+            pecasFechar.Click += (s, e) => Voltar();
 
             Por(palco, detalhe, 20, 20, 600, 620); detalhe.Visible = false; detalhe.BringToFront();
             Por(detalhe, detalheTitulo, 20, 20, 440, 28); Por(detalhe, fechar, 484, 14, 100, 36);
             log.ReadOnly = true; log.BorderStyle = BorderStyle.None; log.BackColor = Tema.Escuro; log.ForeColor = Tema.Claro;
-            log.Font = new Font("Consolas", 12.5f * Tema.K, GraphicsUnit.Pixel); log.DetectUrls = false; log.HideSelection = false; log.TabStop = false;
+            log.Font = Tema.Codigo(13); log.DetectUrls = false; log.HideSelection = false; log.TabStop = false;
             Por(detalhe, log, 20, 62, 572, 546);
             // barra de título e rolagem escuras; em Windows antigo só não muda
             HandleCreated += (s, e) => { try { int sim = 1; DwmSetWindowAttribute(Handle, 20, ref sim, 4); } catch { } };
@@ -109,7 +118,7 @@ namespace OtimizaPC
                 if (MessageBox.Show(this, "Apaga sobras de atualizações antigas do Windows. Leva de 5 a 30 minutos, então é bom pra quando o PC estiver parado.\n\nComeçar agora?", "Limpeza profunda", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     Comecar("Limpando", "/limpeza");
             };
-            diagnostico.Click += (s, e) => Comecar("Diagnóstico", "/diagnostico");
+            diagnostico.Click += (s, e) => Diagnosticar();
             desfazer.Click += (s, e) =>
             {
                 if (MessageBox.Show(this, "Voltar as configurações ao que eram antes do OtimizaPC?\n\nApps removidos e arquivos apagados não voltam.", "Desfazer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
@@ -137,10 +146,10 @@ namespace OtimizaPC
             dica.Definir(simular, "Simular", new[] { "Mostra tudo que o perfil faria, sem mudar nada" });
             dica.Definir(instalar, "Só instalar", new[] { "Instala os programas ligados, sem otimizar" });
             dica.Definir(limpeza, "Limpeza profunda", new[] { "Apaga sobras de atualizações antigas do Windows", "Leva de 5 a 30 minutos, por isso fica separada" });
-            dica.Definir(diagnostico, "Diagnóstico", new[] { "Mostra a situação do PC e o que abre junto com o Windows", "Não muda nada" });
+            dica.Definir(diagnostico, "Diagnóstico", new[] { "Mostra processador, vídeo, memória, placa-mãe, disco e rede", "Dá uma nota pro PC e diz o que fazer pra melhorar", "Não muda nada" });
             dica.Definir(desfazer, "Desfazer", new[] { "Volta as configurações ao que eram", "Apps removidos e arquivos apagados não voltam" });
             dica.Definir(relatorios, "Relatórios", new[] { "Abre a pasta com o registro de tudo que o OtimizaPC fez nesse PC" });
-            Shown += (s, e) => { Analisar(); ProcurarAtualizacao(); };
+            Shown += (s, e) => { palco.Ondular(); Analisar(); ProcurarAtualizacao(); };
             Liberar();
         }
 
@@ -154,7 +163,7 @@ namespace OtimizaPC
             var a = Escolhido; perfil.Text = a.Text; descricao.Text = a.Descricao;
             if (resumos.TryGetValue(a.Nivel, out var l)) { fazTitulo.Text = "O que o " + a.Text + " faz"; faz.Definir(l); }
         }
-        void Voltar() { Detalhar(false); execucao.Visible = andamento.Visible = false; acoes.Visible = inicio.Visible = true; palco.MostrarPC(); Analisar(); }
+        void Voltar() { Detalhar(false); saude.Parar(); execucao.Visible = andamento.Visible = pecas.Visible = saude.Visible = false; acoes.Visible = inicio.Visible = true; palco.MostrarPC(); Analisar(); }
         void Detalhar(bool sim)
         {
             detalhe.Visible = sim; if (!sim) return;
@@ -221,9 +230,28 @@ namespace OtimizaPC
         static Color Cor(double v, double amarelo, double vermelho) => v > vermelho ? Tema.BarraVermelha : v > amarelo ? Tema.BarraAmarela : Tema.BarraVerde;
 
         void MostrarTempo() { var t = DateTime.Now - comeco; tempo.Text = string.Format("{0}:{1:00}", (int)t.TotalMinutes, t.Seconds); }
+        void Diagnosticar()
+        {
+            rodando = true; soTexto = false; linhas.Clear(); log.Clear(); detalheTitulo.Text = "Diagnóstico"; Situar("Olhando o PC...", Tema.Amarelo);
+            acoes.Visible = inicio.Visible = false; pecas.Comecar(); saude.Comecar(); saude.Visible = pecas.Visible = true; pecas.BringToFront();
+            pecasTexto.Enabled = pecasCopiar.Enabled = pecasFechar.Enabled = false; int nota = 0;
+            Motor.Rodar("/diagnostico", null, l => NaTela(() =>
+            {
+                if (l[0] == "H" && l.Length > 6) pecas.Chegou(l[1], l[3], l[4], double.TryParse(l[5], NumberStyles.Any, CultureInfo.InvariantCulture, out var uso) ? uso : -1, l[6]);
+                else if (l[0] == "T" && l.Length > 1) pecas.Dica(l[1]);
+                else if (l[0] == "I" && l.Length > 2 && l[1] == "Nota") int.TryParse(l[2], out nota);
+                else if (l[0] == "L" && l.Length > 2) Escrever(l[2], CorDe(l[1]));
+            }), (cod, erro) => NaTela(() =>
+            {
+                rodando = false; pecasTexto.Enabled = pecasCopiar.Enabled = pecasFechar.Enabled = true; if (erro != "") Escrever(erro, Tema.Vermelho);
+                bool ok = cod == 0 && nota > 0; pecas.Subtitulo = ok ? "Só olhei, não mudei nada" : "Não consegui terminar"; pecas.Terminar();
+                if (ok) saude.Terminar(nota); else { saude.Falhar(); Detalhar(true); }
+                Situar(ok ? "Diagnóstico pronto" : "Deu problema", ok ? Tema.Verde : Tema.Vermelho); (detalhe.Visible ? fechar : pecasFechar).Focus();
+            }));
+        }
         void Comecar(string nome, string opcoes)
         {
-            bool mexe = !opcoes.Contains("/simular") && !opcoes.Contains("/diagnostico");
+            bool mexe = !opcoes.Contains("/simular");
             rodando = true; mudancas = avisos = "0"; titulo.Text = nome; passo.Text = "Começando..."; linhas.Clear(); log.Clear(); lista.Limpar(); progresso.Definir(0, Color.White);
             comeco = DateTime.Now; MostrarTempo(); relogio.Start();
             soTexto = !mexe; voltar.Enabled = reiniciar.Visible = false; detalheTitulo.Text = nome; palco.MostrarAndamento(0, "Começando...");

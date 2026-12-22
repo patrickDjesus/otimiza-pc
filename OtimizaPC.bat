@@ -43,8 +43,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.8'
-$Novidades = 'Limpeza automática todo mês, navegador gastando menos memória e disco, e memória virtual no automático'
+$Versao    = '1.9'
+$Novidades = 'Diagnóstico completo do PC com nota e gráfico ao vivo, letras mais nítidas e visual mais caprichado'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui
@@ -489,7 +489,7 @@ function Obter-Pc {
         Windows  = "$($so.Caption) (compilação $build)"
         Build    = $build
         Servidor = ($so.ProductType -ne 1)
-        Cpu      = ([string]$cpu.Name).Trim()
+        Cpu      = Nome-Cpu $cpu.Name
         Threads  = [int]$cs.NumberOfLogicalProcessors
         RamGB    = [int][math]::Round($soma / 1GB)
         Disco    = Obter-TipoDisco
@@ -533,19 +533,215 @@ function Mostrar-Pc($Pc) {
     Falar ('   Disco C   {0} {1,3:N0}% de {2} GB ({3})' -f (Barra $dis), ($dis * 100), $Pc.TotalGB, $Pc.Disco) $(if ($dis -gt 0.9) { 'Red' } elseif ($dis -gt 0.8) { 'Yellow' } else { 'Gray' })
 }
 function Mostrar-Dicas($Pc) {
-    $d = @()
+    $d = @($script:DicasPecas)
     if ($Pc.Disco -eq 'HD') { $d += 'O Windows tá num HD. Trocar por SSD ajuda MUITO mais que qualquer otimização.' }
-    if ($Pc.RamGB -le 4) { $d += "Só $($Pc.RamGB) GB de memória. Passar pra 8 GB muda a vida desse PC." }
+    if ($Pc.RamGB -le 4) { $d += "Só $($Pc.RamGB) GB de memória$(if ($script:SlotLivre) { ', e tem encaixe livre' }). Passar pra 8 GB muda a vida desse PC." }
     if ($Pc.TotalGB -gt 0 -and $Pc.LivreGB / $Pc.TotalGB -lt 0.1) { $d += 'Disco C quase cheio (menos de 10% livre). Isso sozinho já deixa tudo lento.' }
-    if ($Pc.Build -lt 22000) { $d += 'Windows 10 saiu do suporte em 14/10/2025. Sem o ESU ele fica sem atualização de segurança.' }
+    if ($Pc.Build -lt 22000) { $d += 'Windows 10 perdeu o suporte em 14/10/2025. Sem o ESU, não tem mais correção de segurança.' }
     if (Test-Path -LiteralPath (Join-Path $env:SystemDrive 'Windows.old')) { $d += 'Tem uma pasta Windows.old ocupando espaço. Confere se não tem nada útil e apaga pela Limpeza de Disco.' }
     if ($d) {
         Falar ''
         Falar 'DICAS PRA ESSE PC' 'Yellow'
-        foreach ($x in $d) { Falar "  * $x" 'Yellow' }
+        foreach ($x in $d) { Falar "  * $x" 'Yellow'; Emitir 'T' $x }
     }
 }
+# ------------------------------------------------------------
+#  DIAGNÓSTICO: só lê, não muda nada
+# ------------------------------------------------------------
+$DicasPecas = @()        # dicas que aparecem conforme olha as peças
+$SlotLivre  = $false
+$Perdeu     = 0          # pontos que o PC perde na nota
+
+# BIOS barata vem com campo "preenche aqui"; isso não é informação
+function Limpar-Texto($t) {
+    $t = (([string]$t) -replace '\((R|TM|C)\)', '' -replace '\s+', ' ').Trim()
+    if ($t -match '^(to be filled|default string|system (manufacturer|product|serial|version)|o\.?e\.?m|not (applicable|available|specified)|none|n/a|unknown|undefined|x+$|0+$|1234567)') { return '' }
+    return $t
+}
+function Nome-Cpu($t) { ((Limpar-Texto $t) -replace '\s*(@|with Radeon|w/ Radeon).*$', '' -replace '\b(CPU|Processor|\w+-Core)\b', '' -replace '\s+', ' ').Trim() }
+function Texto-Tamanho([double]$Bytes) {
+    if ($Bytes -ge 0.95TB) { return ('{0:0.#} TB' -f ($Bytes / 1e12)) }
+    if ($Bytes -ge 1GB) { return ('{0:0.#} GB' -f ($Bytes / 1GB)) }
+    return ('{0:0} MB' -f ($Bytes / 1MB))
+}
+# Lê uma peça; se der erro nela, as outras continuam
+function Ver-Peca([string]$Id, [string]$Nome, [scriptblock]$Ler) {
+    $p = $null
+    try { $p = & $Ler } catch { $null = $_ }
+    if (-not $p) { $p = @{ Valor = 'Não consegui ler' } }
+    $det = @($p.Detalhes | Where-Object { $_ })
+    $estado = if ($p.Estado) { $p.Estado } else { 'ok' }
+    $script:Perdeu += [int]$p.Perde
+    $cor = switch ($estado) { 'ruim' { 'Red' } 'atencao' { 'Yellow' } default { 'Gray' } }
+    Falar ('  {0,-15} {1}' -f $Nome, $p.Valor) $cor
+    foreach ($d in $det) { Falar ('  {0,-15} {1}' -f '', $d) 'DarkGray' }
+    Emitir 'H' $Id $Nome $p.Valor ($det -join '|') $p.Uso $estado
+}
+function Ver-Processador($Pc) {
+    $c = @(Get-CimInstance Win32_Processor)
+    $nuc = [int]($c | Measure-Object NumberOfCores -Sum).Sum
+    $r = @{ Valor = Nome-Cpu $c[0].Name; Estado = 'ok'; Detalhes = @(
+            "$nuc $(if ($nuc -eq 1) { 'núcleo' } else { 'núcleos' }) e $($Pc.Threads) threads"
+            $(if ($c[0].MaxClockSpeed) { 'Frequência de {0:0.0} GHz' -f ($c[0].MaxClockSpeed / 1000) })
+        )
+    }
+    if ($Pc.Threads -le 2) { $r.Estado = 'ruim'; $r.Perde = 20 } elseif ($Pc.Threads -le 4) { $r.Perde = 5 }
+    return $r
+}
+function Ver-Video {
+    $todas = @(Get-CimInstance Win32_VideoController)
+    # tira as telas de mentira que programa de acesso remoto instala
+    $v = @($todas | Where-Object { $_.Name -notmatch 'Remote|Virtual|Mirror|AnyDesk|TeamViewer|Parsec|Citrix|spacedesk|RustDesk|IddCx' })
+    if (-not $v) { $v = $todas }
+    if (-not $v) { return @{ Valor = 'Nenhuma encontrada'; Estado = 'atencao' } }
+
+    # o Windows só informa até 4 GB por ali; o valor certo tá no registro do driver
+    $mem = @{}
+    $k = 'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    foreach ($s in (Listar-Reg 'HKLM' $k -Subchaves | Where-Object { $_ -match '^\d{4}$' })) {
+        try {
+            $n = Ler-Reg 'HKLM' "$k\$s" 'DriverDesc'
+            $q = Ler-Reg 'HKLM' "$k\$s" 'HardwareInformation.qwMemorySize'
+            if ($n -and $q -and $q.Valor -isnot [array]) { $mem[[string]$n.Valor] = [double]$q.Valor }
+        } catch { $null = $_ }
+    }
+    foreach ($x in $v) { if (-not $mem[[string]$x.Name] -and [double]$x.AdapterRAM -gt 0) { $mem[[string]$x.Name] = [double]$x.AdapterRAM } }
+    $v = @($v | Sort-Object { [double]$mem[[string]$_.Name] } -Descending)
+    $p = $v[0]
+    $tela = $v | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1
+    $l1 = @()
+    if ($mem[[string]$p.Name]) { $l1 += "$(Texto-Tamanho $mem[[string]$p.Name]) de vídeo" }
+    if ($tela) { $l1 += "$(if ($l1) { 'tela' } else { 'Tela' }) $($tela.CurrentHorizontalResolution) x $($tela.CurrentVerticalResolution)" }
+    $l2 = if ($v.Count -gt 1) { 'Tem também ' + (Limpar-Texto $v[1].Name) }
+    elseif ($p.DriverVersion) { "Driver $($p.DriverVersion)$(if ($p.DriverDate) { ' de ' + ([datetime]$p.DriverDate).ToString('MM/yyyy') })" }
+    $r = @{ Valor = Limpar-Texto $p.Name; Estado = 'ok'; Detalhes = @(($l1 -join ', '), $l2) }
+    if ($p.Name -match 'Microsoft Basic|Vídeo Básico|VGA (padrão|Graphics)') {
+        $r.Estado = 'atencao'; $r.Perde = 10
+        $script:DicasPecas += 'A placa de vídeo tá sem driver. Pega no Windows Update ou no site do fabricante.'
+    }
+    return $r
+}
+function Ver-Memoria($Pc) {
+    $m = Medir
+    $uso = if ($Pc.RamGB) { $m.RamUsoMB / 1024 / $Pc.RamGB } else { 0 }
+    $pentes = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue)
+    $tipos = @{ 20 = 'DDR'; 21 = 'DDR2'; 24 = 'DDR3'; 26 = 'DDR4'; 27 = 'LPDDR'; 28 = 'LPDDR2'; 29 = 'LPDDR3'; 30 = 'LPDDR4'; 34 = 'DDR5'; 35 = 'LPDDR5' }
+    $l1 = @()
+    $l2 = ''
+    if ($pentes) {
+        $tipo = $tipos[[int]$pentes[0].SMBIOSMemoryType]
+        $vel = if ($pentes[0].ConfiguredClockSpeed) { $pentes[0].ConfiguredClockSpeed } else { $pentes[0].Speed }
+        if ($tipo) { $l1 += $tipo }
+        if ($vel) { $l1 += "$vel MHz" }
+        $l1 += (@($pentes | Group-Object Capacity | ForEach-Object { "$($_.Count) x $(Texto-Tamanho $_.Name)" }) -join ' + ')
+        $slots = [int](Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction SilentlyContinue | Where-Object { $_.Use -eq 3 } | Measure-Object MemoryDevices -Sum).Sum
+        if ($slots -ge $pentes.Count) {
+            $livre = $slots - $pentes.Count
+            $script:SlotLivre = $livre -gt 0
+            $l2 = "$slots $(if ($slots -eq 1) { 'encaixe' } else { 'encaixes' }), $(if ($livre -eq 0) { 'nenhum livre' } elseif ($livre -eq 1) { '1 livre' } else { "$livre livres" })"
+        }
+    }
+    $r = @{ Valor = "$($Pc.RamGB) GB, $([int]($uso * 100))% em uso"; Uso = $uso; Estado = 'ok'; Detalhes = @(($l1 -join ', '), $l2) }
+    if ($Pc.RamGB -le 4) { $r.Estado = 'ruim'; $r.Perde = 20 } elseif ($Pc.RamGB -lt 8) { $r.Estado = 'atencao'; $r.Perde = 12 } elseif ($uso -gt 0.85) { $r.Estado = 'atencao'; $r.Perde = 8 }
+    return $r
+}
+function Ver-PlacaMae {
+    $b = Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue | Select-Object -First 1
+    $i = Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue | Select-Object -First 1
+    $s = Get-CimInstance Win32_ComputerSystem
+    $curto = { param($t) (Limpar-Texto $t) -replace '(?i)[, ]+(inc|corp(oration)?|co|ltd|computer|technology|international)\b\.?', '' -replace '[,. ]+$', '' }
+    $marca = & $curto $b.Manufacturer
+    $modelo = "$(& $curto $s.Manufacturer) $(Limpar-Texto $s.Model)".Trim()
+    $serie = Limpar-Texto $i.SerialNumber
+    $bios = Limpar-Texto $i.SMBIOSBIOSVersion
+    $l1 = @($modelo, $(if ($serie) { "série $serie" })) | Where-Object { $_ }
+    $valor = "$marca $(Limpar-Texto $b.Product)".Trim()
+    @{ Valor = $(if ($valor) { $valor } else { 'Sem identificação' }); Detalhes = @(
+            ($l1 -join ', ')
+            $(if ($bios) { "BIOS $bios$(if ($i.ReleaseDate) { ' de ' + ([datetime]$i.ReleaseDate).ToString('MM/yyyy') })" })
+        )
+    }
+}
+function Ver-Disco($Pc) {
+    $num = [string](Get-Partition -DriveLetter $env:SystemDrive.Substring(0, 1) | Select-Object -First 1).DiskNumber
+    $todos = @(Get-PhysicalDisk)
+    $d = $todos | Where-Object { [string]$_.DeviceId -eq $num } | Select-Object -First 1
+    $uso = if ($Pc.TotalGB) { 1 - $Pc.LivreGB / $Pc.TotalGB } else { 0 }
+    $doente = $d -and [string]$d.HealthStatus -in 'Warning', 'Unhealthy', '1', '2'
+    $horas = ''
+    try {
+        $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop
+        if ($c.Temperature -gt 0 -and $c.Temperature -lt 100) { $horas += ", $($c.Temperature) °C" }
+        if ($c.PowerOnHours -gt 0) { $horas += ", $($c.PowerOnHours) h de uso" }
+    } catch { $null = $_ }
+    $tipo = if ($Pc.Disco -eq 'Desconhecido') { 'Disco' } else { $Pc.Disco }
+    $r = @{ Valor = ('{0} de {1} GB, {2:0.#} GB livres' -f $tipo, $Pc.TotalGB, $Pc.LivreGB); Uso = $uso; Estado = 'ok'; Perde = 0; Detalhes = @(
+            $(if ($d) { Limpar-Texto $d.FriendlyName })
+            $(if ($doente) { "Saúde RUIM$horas" } elseif ([string]$d.HealthStatus -in 'Healthy', '0') { "Saúde boa$horas" })
+        )
+    }
+    if ($Pc.Disco -eq 'HD') { $r.Estado = 'atencao'; $r.Perde += 20 }
+    if ($uso -gt 0.9) { $r.Estado = 'ruim'; $r.Perde += 15 } elseif ($uso -gt 0.8) { $r.Estado = 'atencao'; $r.Perde += 7 }
+    if ($doente) {
+        $r.Estado = 'ruim'; $r.Perde += 50
+        $script:DicasPecas = @('O disco tá avisando que vai dar problema. Faz backup AGORA e troca ele.') + $script:DicasPecas
+    }
+    return $r
+}
+function Ver-Rede {
+    $a = @(Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' } | Sort-Object ifIndex)
+    if (-not $a) { return @{ Valor = 'Sem conexão'; Estado = 'atencao' } }
+    $ips = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE')
+    # se tiver mais de uma, vale a que tem saída pra rede
+    $com = $a | Where-Object { $x = $_; $ips | Where-Object { $_.InterfaceIndex -eq $x.ifIndex -and $_.DefaultIPGateway } } | Select-Object -First 1
+    $p = if ($com) { $com } else { $a[0] }
+    $c = $ips | Where-Object { $_.InterfaceIndex -eq $p.ifIndex } | Select-Object -First 1
+    $ip = @($c.IPAddress | Where-Object { $_ -match '^\d+(\.\d+){3}$' })[0]
+    $tipo = if ("$($p.PhysicalMediaType) $($p.InterfaceDescription)" -match '802\.11|Wi-?Fi|Wireless') { 'Wi-Fi' } else { 'Cabo' }
+    @{ Valor = "$tipo a $($p.LinkSpeed)"; Detalhes = @((Limpar-Texto $p.InterfaceDescription), "IP $(if ($ip) { $ip } else { 'nenhum' }), MAC $($p.MacAddress)") }
+}
+function Ver-Sistema($Pc) {
+    $so = Get-CimInstance Win32_OperatingSystem
+    $ver = Ler-Reg 'HKLM' 'SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'DisplayVersion'
+    $dias = [int][math]::Floor(((Get-Date) - $so.LastBootUpTime).TotalDays)
+    $r = @{ Valor = "$(([string]$so.Caption) -replace '^Microsoft ', '') $(if ($ver) { $ver.Valor })".Trim(); Estado = 'ok'; Detalhes = @(
+            "Compilação $($Pc.Build), $($so.OSArchitecture)"
+            "Ligado há $(if ($dias -lt 1) { 'menos de 1 dia' } elseif ($dias -eq 1) { '1 dia' } else { "$dias dias" })$(if ($Pc.Dominio) { ', no domínio' })"
+            $(if ($so.InstallDate) { 'Instalado em ' + ([datetime]$so.InstallDate).ToString('MM/yyyy') })
+        )
+    }
+    if ($Pc.Build -lt 22000) { $r.Estado = 'atencao'; $r.Perde = 10 }
+    if ($dias -ge 10) {
+        $r.Estado = 'atencao'; $r.Perde = [int]$r.Perde + 5
+        $script:DicasPecas += "Faz $dias dias que não reinicia. Usa o Reiniciar mesmo, só desligar e ligar não conta."
+    }
+    return $r
+}
+function Ver-Inicio {
+    $i = @(Obter-Inicializacao | Where-Object Ligado)
+    $n = $i.Count
+    $r = @{ Valor = $(if ($n -eq 0) { 'Nenhum programa' } elseif ($n -eq 1) { '1 programa' } else { "$n programas" }); Estado = 'ok'; Detalhes = @((@($i | ForEach-Object Nome) -join ', ')) }
+    if ($n -gt 12) { $r.Estado = 'ruim'; $r.Perde = 12 } elseif ($n -gt 7) { $r.Estado = 'atencao'; $r.Perde = 6 }
+    return $r
+}
 function Mostrar-Diagnostico($Pc) {
+    $script:Perdeu = 0; $script:DicasPecas = @(); $script:SlotLivre = $false
+    Falar ''
+    Falar "PEÇAS DO PC ($env:COMPUTERNAME)" 'Cyan'
+    Ver-Peca 'cpu' 'Processador' { Ver-Processador $Pc }
+    Ver-Peca 'gpu' 'Placa de vídeo' { Ver-Video }
+    Ver-Peca 'ram' 'Memória' { Ver-Memoria $Pc }
+    Ver-Peca 'placa' 'Placa-mãe' { Ver-PlacaMae }
+    Ver-Peca 'disco' 'Disco' { Ver-Disco $Pc }
+    Ver-Peca 'rede' 'Rede' { Ver-Rede }
+    Ver-Peca 'sistema' 'Sistema' { Ver-Sistema $Pc }
+    Ver-Peca 'inicio' 'Abre sozinho' { Ver-Inicio }
+
+    $nota = [math]::Max(5, 100 - $script:Perdeu)
+    Falar ''
+    Falar "  NOTA: $nota de 100" $(if ($nota -ge 75) { 'Green' } elseif ($nota -ge 50) { 'Yellow' } else { 'Red' })
+    Emitir 'I' 'Nota' $nota
+
     Falar ''
     Falar 'COMO ESTÁ AGORA' 'Cyan'
     $m = Medir
