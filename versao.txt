@@ -1,3 +1,3 @@
-1.12
-44a916c6b1e8c17d0dc464d923c48c0801740f18c9a1af0fe8f2c5e9ff82687e
+1.13
+7c7751ebdc2a131f7911bb419e54350ddd3a16de17ed444ad3b771f1bc817e46
 Quando sai versão nova, uma janela avisa assim que o programa abre
