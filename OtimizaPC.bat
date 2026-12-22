@@ -43,8 +43,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.6'
-$Novidades = 'Logo da Prefeitura, visual novo e lista de passos com o andamento'
+$Versao    = '1.7'
+$Novidades = 'Visual novo: monitor com os dados do PC, abas de perfil e lista do que cada um faz sempre na tela'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui

@@ -1,3 +1,3 @@
-1.6
-6eefe913ecad71d3f936711400d0cbbb81b8b5235cbbe749384c6d1bbf39713f
-Logo da Prefeitura, visual novo e lista de passos com o andamento
+1.7
+02351b570c3362b4d0cebf432c1448cd703e20816576dbf0ffabfd451972d492
+Visual novo: monitor com os dados do PC, abas de perfil e lista do que cada um faz sempre na tela
