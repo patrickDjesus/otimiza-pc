@@ -35,6 +35,8 @@ Não mexe em Windows Update, antivírus, UAC, firewall, impressão nem rede.
 
 Mostra processador, placa de vídeo, memória (tipo, velocidade e encaixe livre), placa-mãe (com número de série e BIOS), disco (saúde, temperatura e horas de uso quando o disco informa), rede, Windows e o que abre sozinho. Só olha, não muda nada. O botão **Copiar** leva tudo em texto, bom pra colar num chamado.
 
+Placa de vídeo **sem driver** também aparece com o nome dela: ele lê o código de fábrica e procura numa lista que vai junto (NVIDIA, AMD e Intel), sem precisar de internet. Se a placa for mais nova que a lista, mostra o fabricante e o código. Pra atualizar a lista, roda `./placas.py` e publica uma versão nova.
+
 ![Tela do diagnóstico](tela-diagnostico.png)
 
 A nota começa em 100 e perde pontos por: disco com defeito (50), até 4 GB de memória (20) ou menos de 8 GB (12), Windows em HD (20), processador com 2 threads (20) ou 4 (5), disco cheio (7 a 15), Windows 10 ou sem driver de vídeo (10), muita coisa abrindo sozinha (6 a 12), memória quase toda em uso (8) e mais de 10 dias sem reiniciar (5).

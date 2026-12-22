@@ -1,3 +1,3 @@
-1.9
-498fc1a7ff10f49470a1c0cadc1aa68c0ace9b2a3d9d9d4eb89299b7a1ce0e42
-Diagnóstico completo do PC com nota e gráfico ao vivo, letras mais nítidas e visual mais caprichado
+1.10
+942977923ad0f7e46ac3d06a51595f876ea27fca7ccee3c2b6b5a3c9cb21697b
+O diagnóstico descobre qual é a placa de vídeo mesmo quando ela tá sem driver
