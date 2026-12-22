@@ -41,8 +41,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.1'
-$Novidades = 'Visual novo, atualização pelo GitHub, limpeza de cache e remoção do OneDrive sem uso'
+$Versao    = '1.2'
+$Novidades = 'Identificação do Setor de TI na tela inicial'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui
@@ -254,7 +254,8 @@ function Mostrar-Logo {
             '╚██████╔╝   ██║   ██║██║ ╚═╝ ██║██║███████╗██║  ██║██║     ╚██████╗',
             ' ╚═════╝    ╚═╝   ╚═╝╚═╝     ╚═╝╚═╝╚══════╝╚═╝  ╚═╝╚═╝      ╚═════╝'
         )) { Write-Host "   $l" -ForegroundColor Cyan }
-    Write-Host "   Deixa o PC leve sem quebrar nada  ·  versão $Versao" -ForegroundColor DarkGray
+    Write-Host '   Exclusivo Prefeitura de Laguna - Setor de TI' -ForegroundColor White
+    Write-Host "   versão $Versao" -ForegroundColor DarkGray
     Write-Host ''
 }
 

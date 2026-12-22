@@ -1,5 +1,7 @@
 # OtimizaPC
 
+**Exclusivo Prefeitura de Laguna - Setor de TI**
+
 Otimizador de Windows 10 e 11 num arquivo só. Dois cliques, aceita o aviso de administrador e aperta ENTER.
 
 ![Tela do OtimizaPC](tela.png)
