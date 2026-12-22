@@ -43,8 +43,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.7'
-$Novidades = 'Visual novo: monitor com os dados do PC, abas de perfil e lista do que cada um faz sempre na tela'
+$Versao    = '1.8'
+$Novidades = 'Limpeza automática todo mês, navegador gastando menos memória e disco, e memória virtual no automático'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui
@@ -88,6 +88,7 @@ $Resumo = @{
     1 = @(
         'Cria um ponto de restauração'
         'Apaga arquivos temporários com mais de 1 dia'
+        'Liga a limpeza automática todo mês (não mexe em Downloads nem na Lixeira)'
         'Desliga a telemetria do Windows'
         'Tira propaganda, sugestões e apps que se instalam sozinhos'
         'Desliga a gravação de jogos em segundo plano'
@@ -101,7 +102,8 @@ $Resumo = @{
         'Tira da inicialização: Spotify, Steam, Discord, Skype, CCleaner etc.'
         'Tira os widgets e a busca na internet do menu Iniciar'
         'Desliga transparência e animações'
-        'Limpa o cache do Chrome, do Edge e das miniaturas'
+        'Limpa o cache do Chrome, do Edge e das miniaturas, e limita o dos navegadores'
+        'Deixa a memória virtual no automático'
         'Desliga tarefas de coleta de dados e os serviços do Xbox e de mapas'
     )
     3 = @(
@@ -111,7 +113,7 @@ $Resumo = @{
         'Visual no osso: sem sombras e efeitos de janela'
         'Desliga a indexação de pesquisa (se não tiver Outlook)'
         'Apps da Loja não rodam em segundo plano'
-        'Abas paradas do Chrome e do Edge soltam memória'
+        'Abas paradas do Chrome e do Edge soltam memória mais cedo'
         'Desliga localização, relatório de erros e pré-carregamento de apps'
         'Desktop: energia em alto desempenho e hibernação menor'
     )
@@ -201,6 +203,17 @@ $RegMaquina = @(
     @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Edge'; Nome = 'StartupBoostEnabled'; Valor = 0 }
     @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Edge'; Nome = 'BackgroundModeEnabled'; Valor = 0 }
     @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Google\Chrome'; Nome = 'BackgroundModeEnabled'; Valor = 0 }
+    # Sensor de Armazenamento: limpa temporários sem uso 1 vez por mês.
+    # Os 0 querem dizer "nunca": Lixeira, Downloads e arquivos da nuvem ficam em paz.
+    @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Windows\StorageSense'; Nome = 'ConfigStorageSenseRecycleBinCleanupThreshold'; Valor = 0 }
+    @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Windows\StorageSense'; Nome = 'ConfigStorageSenseDownloadsCleanupThreshold'; Valor = 0 }
+    @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Windows\StorageSense'; Nome = 'ConfigStorageSenseCloudContentDehydrationThreshold'; Valor = 0 }
+    @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Windows\StorageSense'; Nome = 'ConfigStorageSenseGlobalCadence'; Valor = 30 }
+    @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Windows\StorageSense'; Nome = 'AllowStorageSenseTemporaryFilesCleanup'; Valor = 1 }
+    @{ Nivel = 1; Chave = 'SOFTWARE\Policies\Microsoft\Windows\StorageSense'; Nome = 'AllowStorageSenseGlobal'; Valor = 1 }
+    # cache dos navegadores com teto de 320 MB (menor que isso deixa a internet mais lenta)
+    @{ Nivel = 2; Chave = 'SOFTWARE\Policies\Microsoft\Edge'; Nome = 'DiskCacheSize'; Valor = 335544320 }
+    @{ Nivel = 2; Chave = 'SOFTWARE\Policies\Google\Chrome'; Nome = 'DiskCacheSize'; Valor = 335544320 }
     # widgets / notícias na barra
     @{ Nivel = 2; Chave = 'SOFTWARE\Policies\Microsoft\Dsh'; Nome = 'AllowNewsAndInterests'; Valor = 0 }
     @{ Nivel = 2; Chave = 'SOFTWARE\Policies\Microsoft\Windows\Windows Feeds'; Nome = 'EnableFeeds'; Valor = 0 }
@@ -208,6 +221,7 @@ $RegMaquina = @(
     @{ Nivel = 3; Chave = 'SOFTWARE\Policies\Microsoft\Edge'; Nome = 'SleepingTabsEnabled'; Valor = 1 }
     @{ Nivel = 3; Chave = 'SOFTWARE\Policies\Microsoft\Edge'; Nome = 'SleepingTabsTimeout'; Valor = 300 }
     @{ Nivel = 3; Chave = 'SOFTWARE\Policies\Google\Chrome'; Nome = 'HighEfficiencyModeEnabled'; Valor = 1 }
+    @{ Nivel = 3; Chave = 'SOFTWARE\Policies\Google\Chrome'; Nome = 'MemorySaverModeSavings'; Valor = 2 }   # 2 = economia máxima
 )
 
 # Registro de cada usuário (HKCU)
@@ -388,7 +402,7 @@ function Listar-Reg([string]$Raiz, [string]$Chave, [switch]$Subchaves) {
 
 # Muda um valor guardando o antigo. Devolve $true se mudou.
 function Definir-Reg([string]$Raiz, [string]$Chave, [string]$Nome, $Valor) {
-    $tipo = if ($Valor -is [byte[]]) { 'Binary' } elseif ($Valor -is [string]) { 'String' } else { 'DWord' }
+    $tipo = if ($Valor -is [byte[]]) { 'Binary' } elseif ($Valor -is [string[]]) { 'MultiString' } elseif ($Valor -is [string]) { 'String' } else { 'DWord' }
     $velho = Ler-Reg $Raiz $Chave $Nome
     if ($velho -and $velho.Tipo -eq $tipo -and (@($velho.Valor) -join ',') -eq (@($Valor) -join ',')) { return $false }
     if ($script:Simular) { return $true }
@@ -843,7 +857,21 @@ function Ajustar-Indexacao {
     if ($ol -contains 'OUTLOOK.EXE') { Notar 'Outlook instalado: mantive a indexação de pesquisa'; return }
     Desligar-Servico 'WSearch' 'indexação; a pesquisa continua, só que mais devagar'
 }
-function Ajustar-Memoria {
+function Ajustar-Memoria([int]$Nivel, $Pc) {
+    # Arquivo de paginação: "?:" é o automático do Windows. Só mexe se alguém
+    # tirou do padrão, e só com espaço sobrando no C.
+    $k = 'SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+    $p = Ler-Reg 'HKLM' $k 'PagingFiles'
+    if ($p -and -not (@($p.Valor) -match '^\?:')) {
+        if ($Pc.LivreGB -lt 5) { Notar 'Memória virtual fora do padrão, mas o disco tá cheio demais pra mexer. Libera espaço e roda de novo.' }
+        elseif (Definir-Reg 'HKLM' $k 'PagingFiles' ([string[]]@('?:\pagefile.sys'))) { Feito 'Memória virtual no automático (vale depois de reiniciar)' }
+    }
+    if ($Nivel -lt 3) { return }
+
+    # Edge solta abas paradas quando passa de metade da memória do PC
+    $lim = [int][math]::Max(1024, [math]::Min(4096, $Pc.RamGB * 512))
+    if (Definir-Reg 'HKLM' 'SOFTWARE\Policies\Microsoft\Edge' 'TotalMemoryLimitMb' $lim) { Feito "Edge com limite de $($lim / 1024) GB de memória" }
+
     # Só o pré-carregamento de apps. O SysMain fica: a compressão de memória
     # depende dele, e é o que segura PC com pouca RAM.
     $m = Get-MMAgent
@@ -1002,7 +1030,7 @@ function Otimizar([int]$Nivel, $Pc) {
         @{ Nivel = 2; Nome = 'Tarefas de coleta de dados'; Acao = { Desligar-Tarefas $Nivel } }
         @{ Nivel = 1; Nome = 'Ajustes do Windows'; Acao = { Aplicar-Registro $Nivel } }
         @{ Nivel = 3; Nome = 'Indexação de pesquisa'; Acao = { Ajustar-Indexacao } }
-        @{ Nivel = 3; Nome = 'Memória'; Acao = { Ajustar-Memoria } }
+        @{ Nivel = 2; Nome = 'Memória'; Acao = { Ajustar-Memoria $Nivel $Pc } }
         @{ Nivel = 3; Nome = 'Energia'; Acao = { Ajustar-Energia $Pc } }
         @{ Nivel = 1; Nome = 'Arquivos temporários'; Max = 20; Acao = { Limpar-Temporarios $Nivel } }
         @{ Nivel = 2; Nome = 'Cache dos navegadores'; Max = 10; Acao = { Limpar-Navegadores } }
@@ -1056,7 +1084,7 @@ function Desfazer-Item($i) {
             if (-not $i.Existia) { Apagar-Reg $i.Raiz $i.Chave $i.Nome; return }
             $v = switch ($i.Tipo) {
                 'Binary' { , [Convert]::FromBase64String([string]$i.Valor) }
-                'MultiString' { , [string[]]@($i.Valor) }
+                'MultiString' { , [string[]]@($i.Valor | Where-Object { $null -ne $_ }) }
                 'DWord' { [int]$i.Valor }
                 'QWord' { [long]$i.Valor }
                 default { [string]$i.Valor }

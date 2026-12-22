@@ -15,11 +15,14 @@ Otimizador de Windows 10 e 11, que também instala os programas do dia a dia.
 |---|:-:|:-:|:-:|
 | Ponto de restauração e limpeza de temporários | ✅ | ✅ | ✅ |
 | Sem telemetria, propaganda e navegador rodando escondido | ✅ | ✅ | ✅ |
-| Limpa cache do Chrome, do Edge e das miniaturas | | ✅ | ✅ |
+| Limpeza automática todo mês (sem tocar em Downloads nem na Lixeira) | ✅ | ✅ | ✅ |
+| Limpa cache do Chrome, do Edge e das miniaturas, com teto de 320 MB por navegador | | ✅ | ✅ |
+| Memória virtual no automático, se alguém tirou do padrão | | ✅ | ✅ |
 | Remove apps inúteis e widgets, enxuga a inicialização | | ✅ | ✅ |
 | Desliga transparência e animações | | ✅ | ✅ |
 | Remove o OneDrive (se ninguém usar) e desliga notificações | | | ✅ |
 | Desliga a indexação (se não tiver Outlook) | | | ✅ |
+| Chrome e Edge soltam memória mais cedo | | | ✅ |
 | Alto desempenho (só desktop) | | | ✅ |
 
 Otimizar leva até uns 2 minutos: o que é demorado tem limite de tempo e, se não der, fica pra próxima vez (muda em `$TempoMax`). A **limpeza profunda** leva de 5 a 30 min, por isso é uma opção separada. Instalar programas depende da internet.
