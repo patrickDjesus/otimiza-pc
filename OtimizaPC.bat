@@ -43,8 +43,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.10'
-$Novidades = 'O diagnóstico descobre qual é a placa de vídeo mesmo quando ela tá sem driver'
+$Versao    = '1.11'
+$Novidades = 'Agora ele te dá bom dia, boa tarde ou boa noite no rodapé'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui

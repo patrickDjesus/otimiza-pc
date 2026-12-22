@@ -224,7 +224,7 @@ namespace OtimizaPC
                     bool ja = tem.TryGetValue(Ids[i], out var t) && t;
                     progs[i].Nota = ja ? "Já tem" : ""; progs[i].Enabled = !ja; progs[i].Checked = !ja; progs[i].Invalidate();
                 }
-                Situar("PC analisado", Tema.Verde); pronto = true; Liberar(); otimizar.Focus();
+                int h = DateTime.Now.Hour; Situar((h < 5 || h > 17 ? "Boa noite" : h < 12 ? "Bom dia" : "Boa tarde") + "! PC analisado", Tema.Verde); pronto = true; Liberar(); otimizar.Focus();
             }));
         }
         static Color Cor(double v, double amarelo, double vermelho) => v > vermelho ? Tema.BarraVermelha : v > amarelo ? Tema.BarraAmarela : Tema.BarraVerde;
