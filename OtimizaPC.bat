@@ -537,7 +537,7 @@ function Mostrar-Dicas($Pc) {
     if ($Pc.Disco -eq 'HD') { $d += 'O Windows tá num HD. Trocar por SSD ajuda MUITO mais que qualquer otimização.' }
     if ($Pc.RamGB -le 4) { $d += "Só $($Pc.RamGB) GB de memória$(if ($script:SlotLivre) { ', e tem encaixe livre' }). Passar pra 8 GB muda a vida desse PC." }
     if ($Pc.TotalGB -gt 0 -and $Pc.LivreGB / $Pc.TotalGB -lt 0.1) { $d += 'Disco C quase cheio (menos de 10% livre). Isso sozinho já deixa tudo lento.' }
-    if ($Pc.Build -lt 22000) { $d += 'Windows 10 perdeu o suporte em 14/10/2025. Sem o ESU, não tem mais correção de segurança.' }
+    if ($Pc.Build -lt 22000) { $d += 'Windows 10 perdeu o suporte em 14/10/2025. Sem o ESU, fica sem correção.' }
     if (Test-Path -LiteralPath (Join-Path $env:SystemDrive 'Windows.old')) { $d += 'Tem uma pasta Windows.old ocupando espaço. Confere se não tem nada útil e apaga pela Limpeza de Disco.' }
     if ($d) {
         Falar ''
