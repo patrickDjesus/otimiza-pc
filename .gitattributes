@@ -1,0 +1,2 @@
+# O .bat precisa das quebras de linha do Windows: o git nao pode converter
+*.bat -text
