@@ -35,7 +35,7 @@ namespace OtimizaPC
         readonly Dictionary<int, List<string>> resumos = new Dictionary<int, List<string>>();
         readonly List<KeyValuePair<string, Color>> linhas = new List<KeyValuePair<string, Color>>();
         readonly Dica dica = new Dica();
-        Atualizacao nova; bool rodando, pronto, soTexto; string mudancas = "0", avisos = "0";
+        Atualizacao nova; bool avisou, rodando, pronto, soTexto; string mudancas = "0", avisos = "0";
         static readonly string[] Ids = { "Google.Chrome", "TheDocumentFoundation.LibreOffice", "7zip.7zip" };
         static readonly string[] Nomes = { "Google Chrome", "LibreOffice", "7-Zip" };
 
@@ -163,7 +163,7 @@ namespace OtimizaPC
             var a = Escolhido; perfil.Text = a.Text; descricao.Text = a.Descricao;
             if (resumos.TryGetValue(a.Nivel, out var l)) { fazTitulo.Text = "O que o " + a.Text + " faz"; faz.Definir(l); }
         }
-        void Voltar() { Detalhar(false); saude.Parar(); execucao.Visible = andamento.Visible = pecas.Visible = saude.Visible = false; acoes.Visible = inicio.Visible = true; palco.MostrarPC(); Analisar(); }
+        void Voltar() { Detalhar(false); saude.Parar(); execucao.Visible = andamento.Visible = pecas.Visible = saude.Visible = false; acoes.Visible = inicio.Visible = true; palco.MostrarPC(); Analisar(); Avisar(); }
         void Detalhar(bool sim)
         {
             detalhe.Visible = sim; if (!sim) return;
@@ -224,7 +224,7 @@ namespace OtimizaPC
                     bool ja = tem.TryGetValue(Ids[i], out var t) && t;
                     progs[i].Nota = ja ? "Já tem" : ""; progs[i].Enabled = !ja; progs[i].Checked = !ja; progs[i].Invalidate();
                 }
-                int h = DateTime.Now.Hour; Situar((h < 5 || h > 17 ? "Boa noite" : h < 12 ? "Bom dia" : "Boa tarde") + "! PC analisado", Tema.Verde); pronto = true; Liberar(); otimizar.Focus();
+                int h = DateTime.Now.Hour; Situar((h < 5 || h > 17 ? "Boa noite" : h < 12 ? "Bom dia" : "Boa tarde") + "! PC analisado", Tema.Verde); pronto = true; Liberar(); if (OwnedForms.Length == 0) otimizar.Focus();
             }));
         }
         static Color Cor(double v, double amarelo, double vermelho) => v > vermelho ? Tema.BarraVermelha : v > amarelo ? Tema.BarraAmarela : Tema.BarraVerde;
@@ -312,13 +312,16 @@ namespace OtimizaPC
             {
                 try { File.Delete(Application.ExecutablePath + ".antigo"); } catch { }
                 var a = Atualizacao.Procurar();
-                if (a != null) NaTela(() => { nova = a; TextoVersao("Atualizar pra " + a.Versao, true); });
+                if (a != null) NaTela(() => { nova = a; TextoVersao("Atualizar pra " + a.Versao, true); Avisar(); });
             });
         }
+        // avisa uma vez só; se estiver no meio de um serviço, espera voltar pro começo
+        void Avisar() { if (nova != null && !avisou && !rodando) Atualizar(); }
         void Atualizar()
         {
             if (rodando || nova == null) return;
-            if (MessageBox.Show(this, "Tem versão nova: " + nova.Versao + "\n\n" + nova.Novidades + "\n\nAtualizar agora?", "Atualização", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            avisou = true;
+            using (var a = new Aviso(nova)) if (a.ShowDialog(this) != DialogResult.Yes) return;
             rodando = true; Enabled = false; TextoVersao("Baixando...");
             string eu = Application.ExecutablePath;
             ThreadPool.QueueUserWorkItem(_ =>
