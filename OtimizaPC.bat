@@ -42,8 +42,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllTex
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Versao    = '1.3'
-$Novidades = 'Instala Chrome, LibreOffice e 7-Zip, e agora existe também o OtimizaPC.exe, com janela'
+$Versao    = '1.4'
+$Novidades = 'Visual mais limpo no OtimizaPC.exe'
 $Repositorio = 'patrickDjesus/otimiza-pc'   # dono/nome no GitHub; vazio = não procura atualização
 $UrlNova  = "https://raw.githubusercontent.com/$Repositorio/main/OtimizaPC.bat"
 $Pasta    = Join-Path $env:ProgramFiles 'OtimizaPC'   # só admin escreve aqui

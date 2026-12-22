@@ -1,3 +1,3 @@
-1.3
-7a726808cc85ef563e9ba7745ba02d85bf63a8dcdb9318d79a92e94dc6e2e6c9
-Instala Chrome, LibreOffice e 7-Zip, e agora existe também o OtimizaPC.exe, com janela
+1.4
+bb0acc5ce9e0ef98d6a00aa1721b24a2278eab35465cc755660fa03e92cbd0c1
+Visual mais limpo no OtimizaPC.exe
